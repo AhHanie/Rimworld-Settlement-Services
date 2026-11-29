@@ -17,6 +17,7 @@ namespace Settlement_Services.Framework.Defs
         public TechLevel requiredTechLevel = TechLevel.Undefined;
 
         public List<string> requiredFactionTags;
+        public List<FactionDef> allowedFactionDefs;
 
         public int minimumGoodwill = int.MinValue;
 
@@ -93,6 +94,17 @@ namespace Settlement_Services.Framework.Defs
                 yield return "allowRemoteRequest requires allowRemoteDiscovery.";
             if (allowRemoteRequest && targetRule != ServiceTargetRule.None)
                 yield return "allowRemoteRequest requires targetRule to be None.";
+
+            if (allowedFactionDefs != null)
+            {
+                var seenFactions = new HashSet<FactionDef>();
+                for (int i = 0; i < allowedFactionDefs.Count; i++)
+                {
+                    FactionDef faction = allowedFactionDefs[i];
+                    if (faction == null) yield return $"allowedFactionDefs[{i}] is null.";
+                    else if (!seenFactions.Add(faction)) yield return $"allowedFactionDefs[{i}] duplicates {faction.defName}.";
+                }
+            }
 
             if (!requiredSpecialtyDefNames.NullOrEmpty())
             {

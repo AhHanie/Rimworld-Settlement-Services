@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <Settlement_Services.Framework.Defs.SettlementServiceDef>
+    <defName>SettlementService_RoyalTribute</defName>
+    <category>SettlementService_Commerce</category>
+    <label>offer royal tribute</label>
+    <description>Offer gold or prisoners to the Empire in exchange for honor for a colonist of your choice.</description>
+    <workerClass>Settlement_Services.Services.Royalty.RoyalTributeServiceWorker</workerClass>
+    <allowedFactionDefs>
+      <li>Empire</li>
+    </allowedFactionDefs>
+    <minimumCost>0</minimumCost>
+    <wealthScale>0</wealthScale>
+    <difficultyScaling>false</difficultyScaling>
+    <duration>0</duration>
+    <eventChancePct>0</eventChancePct>
+    <targetRule>None</targetRule>
+    <batchMode>None</batchMode>
+    <allowRemoteDiscovery>false</allowRemoteDiscovery>
+    <allowRemoteRequest>false</allowRemoteRequest>
+    <iconTexPath>SettlementServices/UI/Icons/monument</iconTexPath>
+  </Settlement_Services.Framework.Defs.SettlementServiceDef>
+</Defs>

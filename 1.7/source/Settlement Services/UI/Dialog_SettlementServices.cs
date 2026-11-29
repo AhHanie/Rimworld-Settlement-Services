@@ -14,6 +14,7 @@ using Settlement_Services.Framework.Specialty;
 using Settlement_Services.UI.JobBoard;
 using Settlement_Services.Services.Stashing;
 using Settlement_Services.Services.Land;
+using Settlement_Services.Services.Royalty;
 using Settlement_Services.Services.Transport;
 
 namespace Settlement_Services.UI
@@ -274,7 +275,7 @@ namespace Settlement_Services.UI
         private void DrawServiceRow(Rect rect, SettlementServiceDef def)
         {
             bool unavailable = ServiceCandidacyService.TryGetUnavailableReason(def, contextTemplate.settlement, contextTemplate.caravan, out string reasonKey);
-            if (!unavailable && LacksNegotiator)
+            if (!unavailable && LacksNegotiator && def.Worker is not RoyalTributeServiceWorker)
             {
                 unavailable = true;
                 reasonKey = NoNegotiatorKey;
@@ -321,6 +322,11 @@ namespace Settlement_Services.UI
 
         private void OpenDetail(SettlementServiceDef def)
         {
+            if (def.Worker is RoyalTributeServiceWorker)
+            {
+                RoyalTributeAccess.ChooseRecipient(def, contextTemplate);
+                return;
+            }
             if (def.Worker is LandPlotServiceWorker)
             {
                 if (contextTemplate.channel == RequestChannel.InPerson && contextTemplate.caravan != null

@@ -29,8 +29,11 @@ namespace Settlement_Services.Framework.Validation
             if (request.channel == RequestChannel.Remote && EmpireTradePermitAccess.IsVanillaEmpireSettlement(settlement))
             { errorKey = "SettlementServices.Error.RemoteRequiresPhysicalPresence"; return false; }
 
-            string empireBlockReason = EmpireTradePermitAccess.GetBlockReason(settlement, request.negotiator?.GetCaravan());
-            if (empireBlockReason != null) { errorKey = empireBlockReason; return false; }
+            if (EmpireTradePermitAccess.IsVanillaEmpireSettlement(settlement) && def.Worker.RequiresEmpireTradePermit)
+            {
+                string empireBlockReason = EmpireTradePermitAccess.GetBlockReason(settlement, request.negotiator?.GetCaravan());
+                if (empireBlockReason != null) { errorKey = empireBlockReason; return false; }
+            }
 
             string compatibilityBlockReason = SettlementServicesCompatibilityRegistry.GetRequestBlockReason(settlement);
             if (compatibilityBlockReason != null) { errorKey = compatibilityBlockReason; return false; }
@@ -54,6 +57,10 @@ namespace Settlement_Services.Framework.Validation
         private static bool TechFactionEligibility(SettlementServiceDef def, Settlement settlement, out string errorKey)
         {
             Faction faction = settlement?.Faction;
+            if (def.allowedFactionDefs != null
+                && (faction?.def == null || !def.allowedFactionDefs.Any(allowed => ReferenceEquals(allowed, faction.def))))
+            { errorKey = "SettlementServices.Error.FactionTypeNotEligible"; return false; }
+
             if (faction != null)
             {
                 if (def.requiredTechLevel != TechLevel.Undefined && faction.def.techLevel < def.requiredTechLevel)

@@ -13,6 +13,8 @@ namespace Settlement_Services.Framework.Workers
     {
         public SettlementServiceDef def;
 
+        public virtual bool RequiresEmpireTradePermit => true;
+
         public virtual ServiceAvailabilityReport CanOffer(SettlementServiceContext ctx) => ServiceAvailabilityReport.Available;
 
         public abstract IEnumerable<ServiceLineItem> BuildQuoteLineItems(SettlementServiceRequest request);

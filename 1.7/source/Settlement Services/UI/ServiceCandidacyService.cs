@@ -21,7 +21,7 @@ namespace Settlement_Services.UI
 
         public static bool TryGetUnavailableReason(SettlementServiceDef def, Settlement settlement, Caravan caravan, out string reasonKey)
         {
-            if (caravan != null)
+            if (caravan != null && def.Worker.RequiresEmpireTradePermit)
             {
                 reasonKey = EmpireTradePermitAccess.GetBlockReason(settlement, caravan);
                 if (reasonKey != null) return true;

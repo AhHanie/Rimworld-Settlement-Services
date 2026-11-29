@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <SettlementServices.RoyalTribute.ChooseRecipient>Who should receive the honor?</SettlementServices.RoyalTribute.ChooseRecipient>
+  <SettlementServices.RoyalTribute.Error.NoRecipient>No eligible colonist in this caravan can receive honor.</SettlementServices.RoyalTribute.Error.NoRecipient>
+  <SettlementServices.RoyalTribute.Error.RecipientUnavailable>The selected colonist can no longer receive honor through this caravan.</SettlementServices.RoyalTribute.Error.RecipientUnavailable>
+  <SettlementServices.RoyalTribute.Error.NoTribute>The caravan has no gold or prisoners eligible for tribute.</SettlementServices.RoyalTribute.Error.NoTribute>
+  <SettlementServices.RoyalTribute.Error.CollectorUnavailable>Royal tribute is unavailable at this settlement.</SettlementServices.RoyalTribute.Error.CollectorUnavailable>
+  <SettlementServices.RoyalTribute.Error.TradeAlreadyOpen>Close the current trade window before offering royal tribute.</SettlementServices.RoyalTribute.Error.TradeAlreadyOpen>
+  <SettlementServices.RoyalTribute.Error.OfferChanged>This tribute offer is no longer valid. Open royal tribute again to make a new offer.</SettlementServices.RoyalTribute.Error.OfferChanged>
+  <SettlementServices.RoyalTribute.Error.CargoTransfer>The caravan could not move the selected prisoners' cargo. Open royal tribute again to retry.</SettlementServices.RoyalTribute.Error.CargoTransfer>
+  <SettlementServices.RoyalTribute.Error.DedicatedDialog>Use the royal tribute trade window to make an offer.</SettlementServices.RoyalTribute.Error.DedicatedDialog>
+</LanguageData>
