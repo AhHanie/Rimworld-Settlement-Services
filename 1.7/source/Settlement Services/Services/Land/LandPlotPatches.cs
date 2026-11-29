@@ -20,10 +20,11 @@ namespace Settlement_Services.Services.Land
         private static Func<Dialog_FormCaravan, bool> reformCaravan;
         internal static bool Ready { get; private set; }
         internal static bool CanPack { get; private set; }
+        internal const string HarmonyId = "sk.settlementservices.land";
 
         internal static void Install()
         {
-            var harmony = new Harmony("sk.settlementservices.land");
+            var harmony = new Harmony(HarmonyId);
             var failures = new List<string>();
             void Patch(Type type, string target, string patch, bool postfix = false, Type[] signature = null)
             {
@@ -32,6 +33,11 @@ namespace Settlement_Services.Services.Land
                     MethodInfo original = AccessTools.Method(type, target, signature)
                         ?? throw new MissingMethodException(type.FullName, target);
                     var method = new HarmonyMethod(typeof(LandPlotPatches), patch);
+                    if (patch == nameof(SendDeparture) || patch == nameof(DebugDeparture))
+                    {
+                        method.priority = Priority.First;
+                        method.before = new[] { "SmashPhil.VehicleFramework" };
+                    }
                     if (postfix) harmony.Patch(original, postfix: method);
                     else harmony.Patch(original, prefix: method);
                 }
@@ -61,6 +67,7 @@ namespace Settlement_Services.Services.Land
             Patch(typeof(WorldRoutePlanner), nameof(WorldRoutePlanner.Start), nameof(ChooseRoute),
                 signature: new[] { typeof(Dialog_FormCaravan) });
             Patch(typeof(Dialog_FormCaravan), "TryReformCaravan", nameof(CheckDeparture));
+            Patch(typeof(Dialog_FormCaravan), "TrySend", nameof(SendDeparture));
             Patch(typeof(Dialog_FormCaravan), "DebugTryFormCaravanInstantly", nameof(DebugDeparture));
             Patch(typeof(CaravanExitMapUtility), nameof(CaravanExitMapUtility.ExitMapAndCreateCaravan), nameof(PreserveCarriedThings),
                 signature: new[] { typeof(IEnumerable<Pawn>), typeof(Faction), typeof(PlanetTile), typeof(PlanetTile),
@@ -69,6 +76,8 @@ namespace Settlement_Services.Services.Land
 
             Patch(typeof(Map), nameof(Map.MapPreTick), nameof(MapTick));
             Patch(typeof(Map), nameof(Map.MapPostTick), nameof(MapTick));
+            Patch(typeof(Game), nameof(Game.DeinitAndRemoveMap), nameof(AllowMapRemoval));
+            Patch(typeof(PocketMapUtility), nameof(PocketMapUtility.DestroyPocketMap), nameof(AllowMapRemoval));
             Patch(typeof(Thing), nameof(Thing.DoTick), nameof(ThingTick));
             Patch(typeof(Plant), nameof(Plant.TickLong), nameof(ThingTick));
             try
@@ -169,10 +178,12 @@ namespace Settlement_Services.Services.Land
             foreach (Gizmo gizmo in LandPlotCommands.RecoveryGizmos(__instance)) yield return gizmo;
         }
 
-        private static void DepartureTile(Map ___map, ref PlanetTile __result)
+        private static void DepartureTile(Dialog_FormCaravan __instance, Map ___map, ref PlanetTile __result)
         {
             var parent = SettlementLandMapParent.For(___map);
-            if (parent != null) __result = LandPlotTravel.RecoveryTile(parent.departureTile);
+            if (parent == null) return;
+            PlanetTile footTile = LandPlotTravel.RecoveryTile(parent.departureTile);
+            __result = LandPlotParties.Optional?.PackingTile(__instance, parent.departureTile, footTile) ?? footTile;
         }
 
         private static void PrepareDeparture(Map ___map, ref bool ___canChooseRoute)
@@ -186,6 +197,11 @@ namespace Settlement_Services.Services.Land
         private static bool CheckDeparture(Dialog_FormCaravan __instance, Map ___map)
         {
             if (!SettlementLandMapParent.IsPlot(___map)) return true;
+            if (TransferableUtility.GetPawnsFromTransferables(__instance.transferables).Any(LandPlotParties.IsVehicle))
+            {
+                LandPlotService.Reject(LandPlotService.Key + "VehiclePackingUnavailable");
+                return false;
+            }
             if (!__instance.CurrentTile.Valid)
             {
                 LandPlotService.Reject(LandPlotService.Key + "NoDepartureTile");
@@ -199,8 +215,58 @@ namespace Settlement_Services.Services.Land
         private static bool DebugDeparture(Dialog_FormCaravan __instance, Map ___map, ref bool __result)
         {
             if (!SettlementLandMapParent.IsPlot(___map)) return true;
+            if (!SendDeparture(__instance, ___map)) return false;
             __result = reformCaravan != null && reformCaravan(__instance);
             return false;
+        }
+
+        private static bool SendDeparture(Dialog_FormCaravan __instance, Map ___map)
+        {
+            var parent = SettlementLandMapParent.For(___map);
+            if (parent == null) return true;
+            var party = TransferableUtility.GetPawnsFromTransferables(__instance.transferables);
+            if (party.Any(LandPlotParties.IsVehicle))
+            {
+                string error = LandPlotParties.Optional.Depart(parent, __instance);
+                if (error != null) LandPlotService.Reject(error);
+                return false;
+            }
+            var parked = LandPlotParties.PlotVehicles(___map).ToList();
+            if (parked.Count == 0) return true;
+            if (parked.SelectMany(LandPlotParties.Optional.Occupants).Any(party.Contains))
+            {
+                LandPlotService.Reject(LandPlotService.Key + "VehicleDisembarkFirst");
+                return false;
+            }
+            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                (LandPlotService.Key + "LeaveVehiclesConfirm").Translate(), () =>
+                {
+                    if (parent.Map != ___map || !Find.WindowStack.Windows.Contains(__instance)) return;
+                    var currentParty = TransferableUtility.GetPawnsFromTransferables(__instance.transferables);
+                    if (LandPlotParties.PlotVehicles(___map).SelectMany(LandPlotParties.Optional.Occupants)
+                        .Any(currentParty.Contains))
+                    {
+                        LandPlotService.Reject(LandPlotService.Key + "VehicleDisembarkFirst");
+                        return;
+                    }
+                    parent.transfers++;
+                    try
+                    {
+                        if (reformCaravan?.Invoke(__instance) == true) __instance.Close();
+                    }
+                    finally
+                    {
+                        parent.transfers--;
+                        parent.InvalidateOccupancy();
+                    }
+                }));
+            return false;
+        }
+
+        private static bool AllowMapRemoval(Map map)
+        {
+            var parent = SettlementLandMapParent.For(map);
+            return parent == null || (parent.transfers == 0 && !IsPacking(map) && !LandPlotParties.PlotVehicles(map).Any());
         }
 
         private static void PreserveCarriedThings(IEnumerable<Pawn> pawns)

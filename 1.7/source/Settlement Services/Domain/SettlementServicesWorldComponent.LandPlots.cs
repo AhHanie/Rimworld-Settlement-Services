@@ -31,9 +31,10 @@ namespace Settlement_Services.Domain
             return plot;
         }
 
-        internal IEnumerable<LandPlotRecord> LandPlotsForVisit(PlanetTile tile) =>
+        internal IEnumerable<LandPlotRecord> LandPlotsForVisit(Caravan caravan) =>
             !LandPlotsReady ? Enumerable.Empty<LandPlotRecord>() : landPlots.Where(plot =>
-                (plot.recoveryError || !plot.Due(LandPlotPolicy.Now)) && tile == LandPlotTravel.RecoveryTile(plot.hostTile));
+                plot.Map != null && (plot.recoveryError || !plot.Due(LandPlotPolicy.Now) || LandPlotTravel.HeldForVehicles(plot))
+                && caravan.Tile == LandPlotTravel.VisitTile(plot, caravan));
 
         private void ExposeLandPlots()
         {

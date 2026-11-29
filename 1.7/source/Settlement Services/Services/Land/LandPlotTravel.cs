@@ -38,17 +38,58 @@ namespace Settlement_Services.Services.Land
                 .FirstOrDefault(CanUseTile, PlanetTile.Invalid);
         }
 
+        internal static bool HeldForVehicles(LandPlotRecord plot) => plot.Due(LandPlotPolicy.Now)
+            && LandPlotParties.PlotVehicles(plot.Map).Any();
+
+        internal static PlanetTile VisitTile(LandPlotRecord plot, Caravan caravan)
+        {
+            ResolveVisit(plot, caravan, out PlanetTile tile);
+            return tile;
+        }
+
+        private static string ResolveVisit(LandPlotRecord plot, Caravan caravan, out PlanetTile tile)
+        {
+            Settlement host = WorldObjectLookup.ResolveSettlement(plot.hostId);
+            bool exact = !plot.Due(LandPlotPolicy.Now) && !plot.RecoveryOnly(LandPlotPolicy.Now) && !plot.recoveryError
+                && host is { Spawned: true, Destroyed: false, Visitable: true } && LandPlotService.EligibleHost(host)
+                && host.Faction?.HostileTo(Faction.OfPlayer) != true;
+            return ResolveVisit(caravan, exact ? host.Tile : plot.hostTile, exact, plot.bunkerInterior, out tile);
+        }
+
+        private static string ResolveVisit(Caravan caravan, PlanetTile anchor, bool exact, bool bunker, out PlanetTile tile)
+        {
+            if (LandPlotParties.For(caravan) is { } transport)
+                return transport.ResolveEntry(caravan, anchor, exact, bunker, out tile);
+            tile = RecoveryTile(anchor);
+            return tile.Valid ? null : LandPlotService.Key + "NoDepartureTile";
+        }
+
+        internal static PlanetTile OrphanVisitTile(SettlementLandMapParent parent, Caravan caravan)
+        {
+            ResolveOrphanVisit(parent, caravan, out PlanetTile tile);
+            return tile;
+        }
+
+        private static string ResolveOrphanVisit(SettlementLandMapParent parent, Caravan caravan, out PlanetTile tile) =>
+            ResolveVisit(caravan, parent.departureTile, false,
+                parent.Map?.generatorDef?.defName == LandPlotService.BunkerGeneratorName, out tile);
+
         internal static string EntryBlock(LandPlotRecord plot, Caravan caravan)
         {
             if (plot == null || SettlementServicesWorldComponent.Current?.LandPlotAtHost(plot.hostId) != plot)
                 return LandPlotService.Invalid;
             if (plot.recoveryError && (plot.Map == null || plot.parent.Contract != plot))
                 return LandPlotService.Key + "RecordError";
-            if (!plot.recoveryError && plot.Due(LandPlotPolicy.Now)) return LandPlotService.Key + "Closed";
+            if (!plot.recoveryError && plot.Due(LandPlotPolicy.Now) && !HeldForVehicles(plot))
+                return LandPlotService.Key + "Closed";
             if (!LandPlotPatches.Ready) return LandPlotService.PatchFailure;
             string blocked = LandPlotService.CaravanBlock(caravan);
             if (blocked != null) return blocked;
-            if (caravan.Tile != RecoveryTile(plot.hostTile)) return "SettlementServices.Error.CollectCaravanWrongTile";
+            blocked = ResolveVisit(plot, caravan, out PlanetTile tile);
+            if (blocked != null) return blocked;
+            if (caravan.Tile != tile) return "SettlementServices.Error.CollectCaravanWrongTile";
+            if (plot.parent is { transfers: > 0 } || LandPlotPatches.IsPacking(plot.Map))
+                return LandPlotService.Key + "TransferBusy";
             Settlement host = WorldObjectLookup.ResolveSettlement(plot.hostId);
             if (plot.Map == null)
             {
@@ -73,23 +114,41 @@ namespace Settlement_Services.Services.Land
 
         internal static string EnterOrphan(SettlementLandMapParent parent, Caravan caravan)
         {
+            string blocked = OrphanEntryBlock(parent, caravan);
+            return blocked ?? TransferIntoPlot(parent, caravan);
+        }
+
+        internal static string OrphanEntryBlock(SettlementLandMapParent parent, Caravan caravan)
+        {
             if (!LandPlotPatches.Ready) return LandPlotService.PatchFailure;
             string blocked = LandPlotService.CaravanBlock(caravan);
             if (blocked != null) return blocked;
             if (!Find.World.pocketMaps.Contains(parent) || parent.Map == null || parent.Contract != null)
                 return LandPlotService.Invalid;
-            if (caravan.Tile != RecoveryTile(parent.departureTile))
-                return "SettlementServices.Error.CollectCaravanWrongTile";
-            return TransferIntoPlot(parent, caravan);
+            if (parent.transfers != 0 || LandPlotPatches.IsPacking(parent.Map))
+                return LandPlotService.Key + "TransferBusy";
+            blocked = ResolveOrphanVisit(parent, caravan, out PlanetTile tile);
+            if (blocked != null) return blocked;
+            return caravan.Tile == tile ? null : "SettlementServices.Error.CollectCaravanWrongTile";
         }
 
         private static string TransferIntoPlot(SettlementLandMapParent parent, Caravan caravan)
         {
             string blocked = LandPlotService.CaravanBlock(caravan);
             if (blocked != null) return blocked;
+            if (parent.transfers != 0 || LandPlotPatches.IsPacking(parent.Map))
+                return LandPlotService.Key + "TransferBusy";
+            if (LandPlotParties.For(caravan) is { } transport)
+            {
+                string error = transport.Enter(parent, caravan);
+                if (error == null) CameraJumper.TryJump(parent.Map.Center, parent.Map);
+                return error;
+            }
             Map map = parent.Map;
             List<Pawn> party = caravan.PawnsListForReading.ToList();
+            var vehicleCells = LandPlotParties.Optional?.ClaimedCells(map);
             List<IntVec3> cells = map.AllCells.Where(cell => cell.Standable(map) && !cell.Fogged(map)
+                    && vehicleCells?.Contains(cell) != true
                     && cell.GetFirstPawn(map) == null && cell.GetFirstThing<Fire>(map) == null)
                 .OrderBy(cell => cell.DistanceToSquared(map.Center)).ToList();
             if (cells.Count < party.Count) return LandPlotService.Key + "ArrivalBlocked";
@@ -153,6 +212,7 @@ namespace Settlement_Services.Services.Land
         private static Map Generate(LandPlotRecord plot)
         {
             SettlementLandMapParent parent = null;
+            bool busy = false;
             try
             {
                 MapGeneratorDef generator = LandPlotService.GeneratorFor(plot.bunkerInterior)
@@ -165,6 +225,7 @@ namespace Settlement_Services.Services.Land
                 parent.SetFaction(Faction.OfPlayer);
                 parent.mapGenerator = generator;
                 parent.transfers++;
+                busy = true;
                 Map map = MapGenerator.GenerateMap(new IntVec3(plot.width, 1, plot.length), parent,
                     parent.mapGenerator, isPocketMap: true);
                 if (!parent.MatchesPlotMap(plot, map) || parent.Map != map || !parent.terrainGenerated)
@@ -177,6 +238,11 @@ namespace Settlement_Services.Services.Land
             catch (Exception ex)
             {
                 SupportLog.Error($"Land plot {plot.id} generation failed at host {plot.hostId}: {ex}");
+                if (busy)
+                {
+                    parent.transfers--;
+                    busy = false;
+                }
                 if (parent != null && !TryRemoveMap(parent))
                 {
                     plot.parent = parent;
@@ -190,7 +256,7 @@ namespace Settlement_Services.Services.Land
             {
                 if (parent != null)
                 {
-                    parent.transfers--;
+                    if (busy) parent.transfers--;
                     parent.InvalidateOccupancy();
                 }
             }
@@ -203,7 +269,8 @@ namespace Settlement_Services.Services.Land
             {
                 if (map != null)
                 {
-                    if (SettlementLandMapParent.LivingPawns(map).Any()) return false;
+                    if (parent.transfers != 0 || LandPlotPatches.IsPacking(map)
+                        || SettlementLandMapParent.LivingPawns(map).Any()) return false;
                     Current.Game.DeinitAndRemoveMap(map, notifyPlayer: false);
                 }
             }
@@ -221,6 +288,20 @@ namespace Settlement_Services.Services.Land
         {
             Map map = parent.Map;
             if (map == null) return true;
+            if (parent.transfers != 0 || LandPlotPatches.IsPacking(map)) return false;
+            if (LandPlotParties.PlotVehicles(map).Any())
+            {
+                string blocked = LandPlotParties.Optional.Evacuate(parent);
+                if (blocked != null && parent.lastVehicleRecoveryBlock != blocked)
+                {
+                    parent.lastVehicleRecoveryBlock = blocked;
+                    Messages.Message((LandPlotService.Key + "VehicleRecoveryHeld").Translate(blocked.Translate()),
+                        new LookTargets(map.Center, map), MessageTypeDefOf.CautionInput);
+                }
+                if (blocked != null) return false;
+                parent.lastVehicleRecoveryBlock = null;
+                if (LandPlotParties.PlotVehicles(map).Any()) return false;
+            }
             List<Pawn> occupants = SettlementLandMapParent.LivingPawns(map).Distinct().ToList();
             if (occupants.Count == 0) return true;
 
@@ -228,7 +309,7 @@ namespace Settlement_Services.Services.Land
             Caravan receiver = null;
             if (tile.Valid)
             {
-                receiver = Find.WorldObjects.Caravans.FirstOrDefault(c => c.Tile == tile
+                receiver = Find.WorldObjects.Caravans.FirstOrDefault(c => c.GetType() == typeof(Caravan) && c.Tile == tile
                     && LandPlotService.CaravanBlock(c) == null && CaravanOwnershipRules.CaravanHasCapableOwner(c));
                 if (receiver == null && CaravanOwnershipRules.HasCapableOwner(occupants, Faction.OfPlayer))
                     receiver = CaravanMaker.MakeCaravan(Array.Empty<Pawn>(), Faction.OfPlayer, tile, true);

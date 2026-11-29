@@ -158,7 +158,7 @@ namespace Settlement_Services.UI
             long now = LandPlotPolicy.Now;
             listing.Label((LandPlotService.Key + "Dimensions").Translate(plot.width, plot.length));
             listing.Label(LayoutLine(plot.bunkerInterior));
-            string status = plot.recoveryError ? "RecordError" : plot.Due(now) ? "Closed"
+            string status = plot.recoveryError ? "RecordError" : LandPlotTravel.HeldForVehicles(plot) ? "VehicleRecoveryPending" : plot.Due(now) ? "Closed"
                 : plot.RecoveryOnly(now) ? "Recovery" : plot.rented ? "Rented" : "Owned";
             listing.Label((LandPlotService.Key + status).Translate());
             if (plot.rented)
@@ -188,7 +188,8 @@ namespace Settlement_Services.UI
                 if (LandPlotPolicy.TrySaleQuote(plot, out int amount))
                 {
                     if (Button(listing, "Sell", saleBlock, amount.ToString("N0"))) ConfirmSale(plot, amount);
-                    if (saleBlock == LandPlotService.SaleBlockedOccupants) listing.Label(saleBlock.Translate());
+                    if (saleBlock is LandPlotService.SaleBlockedOccupants or LandPlotService.SaleBlockedVehicles)
+                        listing.Label(saleBlock.Translate());
                 }
                 else listing.Label((saleBlock ?? LandPlotService.Key + "PriceUnavailable").Translate());
             }
@@ -218,7 +219,7 @@ namespace Settlement_Services.UI
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation((LandPlotService.Key + "RelinquishConfirm").Translate(),
                     () =>
                     {
-                        if (LandPlotService.CaravanBlock(caravan) != null || caravan.Tile != LandPlotTravel.RecoveryTile(plot.hostTile)) return;
+                        if (LandPlotService.CaravanBlock(caravan) != null || caravan.Tile != LandPlotTravel.VisitTile(plot, caravan)) return;
                         domain.RelinquishLandPlot(plot);
                         Close();
                     }, destructive: true));

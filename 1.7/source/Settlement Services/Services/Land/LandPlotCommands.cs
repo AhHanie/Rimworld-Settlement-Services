@@ -49,14 +49,16 @@ namespace Settlement_Services.Services.Land
         {
             if (!host.Spawned || host.Destroyed) return null;
             LandPlotRecord plot = SettlementServicesWorldComponent.Current?.LandPlotAtHost(host.ID);
-            if (plot == null || plot.hostLost || plot.recoveryError || plot.Due(LandPlotPolicy.Now)) return null;
+            if (plot == null || (!LandPlotTravel.HeldForVehicles(plot)
+                && (plot.hostLost || plot.recoveryError || plot.Due(LandPlotPolicy.Now)))) return null;
             return plot.Map is { Disposed: false } map ? map : null;
         }
 
         internal static Command_Action AtVisitedSettlement(Settlement host, Caravan caravan)
         {
             LandPlotRecord plot = SettlementServicesWorldComponent.Current?.LandPlotAtHost(host.ID);
-            if (plot == null || (!plot.recoveryError && plot.Due(LandPlotPolicy.Now))) return null;
+            if (plot == null || (!plot.recoveryError && plot.Due(LandPlotPolicy.Now) && !LandPlotTravel.HeldForVehicles(plot)))
+                return null;
             if (SettlementServiceRegistry.IsEnabled(LandPlotService.Def) && LandPlotService.EligibleHost(host)
                 && ServiceCandidacyService.IsCandidate(LandPlotService.Def, host)
                 && LandPlotService.CanEnterNormally(plot, host, caravan)) return null;
@@ -68,13 +70,13 @@ namespace Settlement_Services.Services.Land
             var domain = SettlementServicesWorldComponent.Current;
             if (domain == null || !caravan.Spawned || !caravan.IsPlayerControlled || caravan.pather.Moving) yield break;
             Settlement visited = CaravanVisitUtility.SettlementVisitedNow(caravan);
-            foreach (LandPlotRecord plot in domain.LandPlotsForVisit(caravan.Tile))
+            foreach (LandPlotRecord plot in domain.LandPlotsForVisit(caravan))
                 if (visited?.ID != plot.hostId && domain.LandPlotAtHost(plot.hostId) == plot)
                     yield return RecoveryCommand(plot, caravan);
             foreach (var orphan in Find.World.pocketMaps.OfType<SettlementLandMapParent>())
             {
-                if (orphan.Contract != null || LandPlotTravel.RecoveryTile(orphan.departureTile) != caravan.Tile
-                    || orphan.Map == null) continue;
+                if (orphan.Contract != null || orphan.Map == null
+                    || LandPlotTravel.OrphanVisitTile(orphan, caravan) != caravan.Tile) continue;
                 var command = new Command_Action
                 {
                     defaultLabel = (LandPlotService.Key + "RecoverOrphan").Translate(orphan.plotId),
@@ -82,11 +84,21 @@ namespace Settlement_Services.Services.Land
                     icon = ServiceUITextures.CollectCommand,
                     action = () =>
                     {
-                        string error = LandPlotTravel.EnterOrphan(orphan, caravan);
-                        if (error != null) LandPlotService.Reject(error);
+                        string blocked = LandPlotTravel.OrphanEntryBlock(orphan, caravan);
+                        if (blocked != null)
+                        {
+                            LandPlotService.Reject(blocked);
+                            return;
+                        }
+                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                            (LandPlotService.Key + "RecoverOrphanConfirm").Translate(orphan.plotId), () =>
+                            {
+                                string error = LandPlotTravel.EnterOrphan(orphan, caravan);
+                                if (error != null) LandPlotService.Reject(error);
+                            }));
                     }
                 };
-                string blocked = LandPlotService.CaravanBlock(caravan);
+                string blocked = LandPlotTravel.OrphanEntryBlock(orphan, caravan);
                 if (blocked != null) command.Disable(blocked.Translate());
                 yield return command;
             }
@@ -121,8 +133,14 @@ namespace Settlement_Services.Services.Land
                 return;
             }
 
-            if (LandPlotPatches.CanPack && LandPlotTravel.RecoveryTile(parent.departureTile).Valid
-                && CaravanOwnershipRules.HasCapableOwner(Dialog_FormCaravan.AllSendablePawns(map, true), Faction.OfPlayer))
+            bool vehicles = LandPlotParties.PlotVehicles(map).Any();
+            if (vehicles && LandPlotParties.Optional?.CanOpenPacking != true)
+            {
+                LandPlotService.Reject(LandPlotService.Key + "VehiclePackingUnavailable");
+                return;
+            }
+            if (LandPlotPatches.CanPack && (vehicles || (LandPlotTravel.RecoveryTile(parent.departureTile).Valid
+                && CaravanOwnershipRules.HasCapableOwner(Dialog_FormCaravan.AllSendablePawns(map, true), Faction.OfPlayer))))
             {
                 Find.WindowStack.Add(new Dialog_FormCaravan(map, reform: true, mapAboutToBeRemoved: false));
                 return;

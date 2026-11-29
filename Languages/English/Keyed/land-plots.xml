@@ -63,6 +63,27 @@
   <SettlementServices.Land.HostIneligible>Settlement land is available at eligible humanlike surface settlements.</SettlementServices.Land.HostIneligible>
   <SettlementServices.Land.MapLimit>There are too many maps loaded to acquire or generate a new plot. Existing maps remain accessible.</SettlementServices.Land.MapLimit>
   <SettlementServices.Land.StandardCaravan>Settlement land requires a standard surface caravan without a vehicle or shuttle.</SettlementServices.Land.StandardCaravan>
+  <SettlementServices.Land.VehicleVisitUnavailable>This vehicle caravan's travel state or members could not be verified.</SettlementServices.Land.VehicleVisitUnavailable>
+  <SettlementServices.Land.VehicleGroundOnly>Only ground travel is available for settlement land.</SettlementServices.Land.VehicleGroundOnly>
+  <SettlementServices.Land.VehicleBunkerEntry>Vehicle caravans cannot enter bunker plots. Use a foot caravan to enter this bunker.</SettlementServices.Land.VehicleBunkerEntry>
+  <SettlementServices.Land.VehiclePathingUnavailable>Vehicle world pathing is unavailable. Try again after the world path grid finishes loading.</SettlementServices.Land.VehiclePathingUnavailable>
+  <SettlementServices.Land.VehicleNoGroundTile>No passable surface tile is available for all selected vehicles. Try a different combination of vehicles.</SettlementServices.Land.VehicleNoGroundTile>
+  <SettlementServices.Land.VehicleArrivalUnavailable>Vehicle entry is unavailable because a required Vehicle Framework hook could not load.</SettlementServices.Land.VehicleArrivalUnavailable>
+  <SettlementServices.Land.VehicleFootprintBlocked>The plot has too little clear, drivable space to place the whole caravan.</SettlementServices.Land.VehicleFootprintBlocked>
+  <SettlementServices.Land.VehicleEntryFailed>The vehicle caravan could not enter. Check the caravan and the plot before trying again.</SettlementServices.Land.VehicleEntryFailed>
+  <SettlementServices.Land.VehiclePackingUnavailable>Vehicle departure is unavailable because a required Vehicle Framework hook could not load.</SettlementServices.Land.VehiclePackingUnavailable>
+  <SettlementServices.Land.VehicleDepartureFailed>The vehicle caravan could not leave. Check the plot and world map before trying again.</SettlementServices.Land.VehicleDepartureFailed>
+  <SettlementServices.Land.VehicleDisembarkFirst>Disembark any departing pawns from vehicles that will stay on the plot.</SettlementServices.Land.VehicleDisembarkFirst>
+  <SettlementServices.Land.LeaveVehiclesConfirm>Form a foot caravan and leave the vehicles parked on this plot?</SettlementServices.Land.LeaveVehiclesConfirm>
+  <SettlementServices.Land.VehicleRecoveryCrew>The vehicles need enough capable crew to leave the plot.</SettlementServices.Land.VehicleRecoveryCrew>
+  <SettlementServices.Land.VehicleRecoveryHeld>The plot is still available for vehicle recovery. {0}</SettlementServices.Land.VehicleRecoveryHeld>
+  <SettlementServices.Land.VehiclePackingItem>A selected item could not be packed from its current location. Move it to the ground or an inventory and try again.</SettlementServices.Land.VehiclePackingItem>
+  <SettlementServices.Land.VehiclePackingSpace>Clear some floor space for cargo that will stay on the plot.</SettlementServices.Land.VehiclePackingSpace>
+  <SettlementServices.Land.SaleBlockedVehicles>Remove all parked vehicles from the plot before selling it.</SettlementServices.Land.SaleBlockedVehicles>
+  <SettlementServices.Land.TransferBusy>Wait for packing or transfers to finish before moving this party.</SettlementServices.Land.TransferBusy>
+  <SettlementServices.Land.VehiclePackingChanged>The selected party or cargo changed. Review the packing list and try again.</SettlementServices.Land.VehiclePackingChanged>
+  <SettlementServices.Land.VehicleRecoveryPending>Awaiting vehicle recovery</SettlementServices.Land.VehicleRecoveryPending>
+  <SettlementServices.Land.RecoverOrphanConfirm>Enter plot {0} to recover its occupants and belongings?</SettlementServices.Land.RecoverOrphanConfirm>
   <SettlementServices.Land.RecordError>This plot's saved record needs repair. Its existing property is protected from reclamation.</SettlementServices.Land.RecordError>
   <SettlementServices.Land.EmptyRecovery>This plot has no map or belongings to recover.</SettlementServices.Land.EmptyRecovery>
   <SettlementServices.Land.GenerationFailed>The plot map could not be generated. Your entitlement is still on record.</SettlementServices.Land.GenerationFailed>

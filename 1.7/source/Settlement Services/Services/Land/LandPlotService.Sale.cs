@@ -12,6 +12,7 @@ namespace Settlement_Services.Services.Land
     internal static partial class LandPlotService
     {
         internal const string SaleBlockedOccupants = Key + "SaleBlockedOccupants";
+        internal const string SaleBlockedVehicles = Key + "SaleBlockedVehicles";
         private const string SaleBlockedBusy = Key + "SaleBlockedBusy";
         private const string SaleFailed = Key + "SaleFailed";
         private static readonly HashSet<LandPlotRecord> salesInProgress = new();
@@ -44,6 +45,7 @@ namespace Settlement_Services.Services.Land
             if (!plot.generated) return parent == null && map == null ? null : Key + "RecordError";
             if (!SaleMapMatches(plot, parent, map)) return Key + "RecordError";
             if (parent.transfers != 0 || LandPlotPatches.IsPacking(map)) return SaleBlockedBusy;
+            if (LandPlotParties.PlotVehicles(map).Any()) return SaleBlockedVehicles;
             if (SettlementLandMapParent.LivingPawns(map).Any()) return SaleBlockedOccupants;
             // Match Game.DeinitAndRemoveMap's check for pocket maps removed with their source map.
             if (Find.World.pocketMaps.Any(other => other.sourceMap == map
@@ -141,7 +143,7 @@ namespace Settlement_Services.Services.Land
                     if (!committed)
                         foreach (var (stack, _) in staged)
                             RollBackSaleStack(stack, LogFailure);
-                    if (staged.Count != 0 && !caravan.Destroyed) caravan.RecacheInventory();
+                    if (staged.Count != 0 && !caravan.Destroyed) LandPlotParties.Recache(caravan);
                 }
                 catch (Exception ex)
                 {
@@ -162,9 +164,16 @@ namespace Settlement_Services.Services.Land
             {
                 int count = Math.Min(amount, stackLimit);
                 Thing stack = ThingMaker.MakeThing(ThingDefOf.Silver);
-                staged.Add((stack, count));
                 stack.stackCount = count;
-                Pawn carrier = CaravanInventoryUtility.FindPawnToMoveInventoryTo(stack, caravan.PawnsListForReading, null);
+                Pawn carrier = LandPlotParties.PayoutCarrier(stack, caravan);
+                if (carrier == null && LandPlotParties.For(caravan) != null)
+                    while (carrier == null && count > 1)
+                    {
+                        count /= 2;
+                        stack.stackCount = count;
+                        carrier = LandPlotParties.PayoutCarrier(stack, caravan);
+                    }
+                staged.Add((stack, count));
                 ThingOwner inventory = carrier?.inventory?.innerContainer;
                 if (inventory == null || !inventory.TryAdd(stack, canMergeWithExistingStacks: false)
                     || stack.holdingOwner != inventory || !inventory.Contains(stack) || stack.Destroyed || stack.stackCount != count)
@@ -176,7 +185,7 @@ namespace Settlement_Services.Services.Land
 
         private static bool IsSaleStackInCaravan(Caravan caravan, Thing stack, int count) =>
             !stack.Destroyed && stack.stackCount == count && stack.holdingOwner is ThingOwner inventory
-            && inventory.Contains(stack) && caravan.PawnsListForReading.Any(pawn => pawn.inventory?.innerContainer == inventory);
+            && inventory.Contains(stack) && LandPlotParties.InventoryOwners(caravan).Any(pawn => pawn.inventory.innerContainer == inventory);
 
         private static void RollBackSaleStack(Thing stack, Action<string, Exception> logFailure)
         {

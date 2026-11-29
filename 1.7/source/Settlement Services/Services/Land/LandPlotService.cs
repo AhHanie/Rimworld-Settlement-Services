@@ -4,12 +4,10 @@ using RimWorld;
 using RimWorld.Planet;
 using Settlement_Services.Domain;
 using Settlement_Services.Domain.Records;
-using Settlement_Services.Framework.Compat.VehicleFramework;
 using Settlement_Services.Framework.Compatibility;
 using Settlement_Services.Framework.Defs;
 using Settlement_Services.Framework.Registry;
 using Settlement_Services.Framework.Validation;
-using Settlement_Services.UI.Interaction;
 using Verse;
 
 namespace Settlement_Services.Services.Land
@@ -46,12 +44,19 @@ namespace Settlement_Services.Services.Land
         {
             if (caravan == null || caravan.Destroyed || !caravan.Spawned || !caravan.IsPlayerControlled)
                 return "SettlementServices.Error.CollectCaravanIneligible";
-            if (caravan.pather.Moving) return "SettlementServices.Error.CollectCaravanMoving";
-            if (caravan.GetType() != typeof(Caravan) || caravan.Shuttle != null || VehicleFrameworkAdapter.IsVehicleCaravan(caravan)
+            if (!LandPlotTravel.TileExists(caravan.Tile)) return Key + "NoDepartureTile";
+            if (caravan.Shuttle != null) return Key + "StandardCaravan";
+            if (LandPlotParties.For(caravan) is { } transport)
+            {
+                string blocked = transport.VisitorBlock(caravan);
+                if (blocked != null) return blocked;
+            }
+            else if (caravan.GetType() != typeof(Caravan)
                 || caravan.PawnsListForReading.Any(p => p == null || p.Dead || p.Destroyed || p.Spawned
-                    || !caravan.pawns.Contains(p) || p.inventory == null || VehicleFrameworkAdapter.IsVehicle(p)))
+                    || !caravan.pawns.Contains(p) || p.inventory == null || LandPlotParties.IsVehicle(p)))
                 return Key + "StandardCaravan";
-            if (!SettlementServicesInteractionCommands.HasVisitingColonist(caravan))
+            if (caravan.pather.Moving) return "SettlementServices.Error.CollectCaravanMoving";
+            if (!LandPlotParties.Members(caravan).Any(p => p.IsFreeColonist))
                 return "SettlementServices.Command.NoVisitingColonist";
             return null;
         }
@@ -173,7 +178,8 @@ namespace Settlement_Services.Services.Land
         }
 
         internal static bool CanEnterNormally(LandPlotRecord plot, Settlement host, Caravan caravan) =>
-            !plot.recoveryError && !plot.RecoveryOnly(LandPlotPolicy.Now) && host != null && !host.Destroyed && EligibleHost(host)
+            !plot.recoveryError && !plot.Due(LandPlotPolicy.Now) && !plot.RecoveryOnly(LandPlotPolicy.Now)
+            && host != null && !host.Destroyed && EligibleHost(host)
             && host.Faction?.HostileTo(Faction.OfPlayer) != true && CaravanVisitUtility.SettlementVisitedNow(caravan) == host
             && SettlementServicesCompatibilityRegistry.GetRequestBlockReason(host) == null
             && EmpireTradePermitAccess.GetBlockReason(host, caravan) == null;

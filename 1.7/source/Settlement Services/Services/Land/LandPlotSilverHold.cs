@@ -25,7 +25,7 @@ namespace Settlement_Services.Services.Land
 
         private static IEnumerable<(Pawn pawn, Thing stack)> SpendableSilver(SettlementServicesWorldComponent domain, Caravan caravan)
         {
-            foreach (Pawn pawn in caravan.PawnsListForReading)
+            foreach (Pawn pawn in LandPlotParties.InventoryOwners(caravan))
             {
                 if (pawn.inventory == null) continue;
                 foreach (Thing stack in pawn.inventory.innerContainer)
@@ -87,8 +87,9 @@ namespace Settlement_Services.Services.Land
                     if (!escrow.Contains(silver)) continue;
                     if (caravan.Spawned && !caravan.Destroyed)
                     {
-                        if (caravan.PawnsListForReading.Contains(pawn) && Move(silver, pawn.inventory?.innerContainer)) continue;
-                        if (caravan.PawnsListForReading.Any(p => Move(silver, p.inventory?.innerContainer))) continue;
+                        var owners = LandPlotParties.InventoryOwners(caravan).ToList();
+                        if (owners.Contains(pawn) && Move(silver, pawn.inventory.innerContainer)) continue;
+                        if (owners.Any(p => Move(silver, p.inventory.innerContainer))) continue;
                     }
                     if (!Move(silver, domain.StashCustody))
                         throw new InvalidOperationException($"Could not preserve land payment refund {silver}.");
@@ -103,7 +104,7 @@ namespace Settlement_Services.Services.Land
             {
                 try
                 {
-                    if (!caravan.Destroyed) caravan.RecacheInventory();
+                    if (!caravan.Destroyed) LandPlotParties.Recache(caravan);
                 }
                 catch (Exception ex)
                 {

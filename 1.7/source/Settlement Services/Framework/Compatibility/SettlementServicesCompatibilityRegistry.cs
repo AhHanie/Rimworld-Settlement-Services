@@ -5,6 +5,7 @@ using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 using Settlement_Services.Framework.Workers;
+using Settlement_Services.Services.Land;
 
 namespace Settlement_Services.Framework.Compatibility
 {
@@ -40,6 +41,7 @@ namespace Settlement_Services.Framework.Compatibility
 
         internal static bool HasSettingsSections => settingsSections.Length > 0;
         internal static IRechargeableHediffService RechargeableHediffService => rechargeableHediffService;
+        internal static ILandPlotTransport LandPlotTransport { get; private set; }
 
         internal static void Initialize()
         {
@@ -57,6 +59,9 @@ namespace Settlement_Services.Framework.Compatibility
             foreach (ISettlementServicesCompatibilityModule module in CompatibilityModuleCatalog.CreateModules())
             {
                 if (!module.TryInitialize()) continue;
+
+                if (module is ILandPlotTransportProvider landModule)
+                    LandPlotTransport ??= landModule.LandPlotTransport;
 
                 if (module.AvailabilityRule != null) availabilityRuleList.Add(module.AvailabilityRule);
                 if (module.QuoteModifier != null) quoteModifierList.Add(new QuoteModifierEntry { moduleId = module.ModuleId, modifier = module.QuoteModifier });

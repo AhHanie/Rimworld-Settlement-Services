@@ -13,6 +13,7 @@ namespace Settlement_Services.Services.Land
         internal int plotId;
         internal int hostId = -1;
         internal int transfers;
+        internal string lastVehicleRecoveryBlock;
         internal bool terrainGenerated;
         internal PlanetTile departureTile = PlanetTile.Invalid;
         private bool occupancyDirty = true;
@@ -74,8 +75,12 @@ namespace Settlement_Services.Services.Land
             return occupied;
         }
 
-        internal static IEnumerable<Pawn> LivingPawns(Map map) =>
-            map.mapPawns.AllPawns.Where(p => p != null && !p.Dead && !p.Destroyed);
+        internal static IEnumerable<Pawn> LivingPawns(Map map)
+        {
+            return map.mapPawns.AllPawns.Concat(LandPlotParties.PlotVehicles(map)
+                    .SelectMany(vehicle => LandPlotParties.Optional.Occupants(vehicle).Prepend(vehicle))).Distinct()
+                .Where(pawn => pawn is { Dead: false, Destroyed: false });
+        }
 
         internal static CellRect ArrivalArea(Map map) => CellRect.CenteredOn(map.Center, 1);
 
