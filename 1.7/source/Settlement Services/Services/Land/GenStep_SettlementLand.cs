@@ -12,10 +12,13 @@ namespace Settlement_Services.Services.Land
         public override void Generate(Map map, GenStepParams parms)
         {
             TerrainDef paving = DefDatabase<TerrainDef>.GetNamed("PavedTile");
+            var parent = SettlementLandMapParent.For(map);
+            if (!parent.TryGetLayout(map, out LandPlotLayout layout))
+                throw new InvalidOperationException("Invalid outdoor plot layout.");
             CellRect arrival = SettlementLandMapParent.ArrivalArea(map);
-            int xRadius = Math.Max(2, map.Size.x / 5);
-            int zRadius = Math.Max(2, map.Size.z / 5);
-            CellRect clearing = CellRect.CenteredOn(map.Center, 2 * xRadius + 1, 2 * zRadius + 1).ClipInsideMap(map);
+            int xRadius = Math.Max(2, layout.Purchased.Width / 5);
+            int zRadius = Math.Max(2, layout.Purchased.Height / 5);
+            CellRect clearing = CellRect.CenteredOn(layout.Center, 2 * xRadius + 1, 2 * zRadius + 1);
             TerrainDef dryTerrain = map.Biome.terrainsByFertility.Select(threshold => threshold.terrain)
                 .FirstOrDefault(Buildable) ?? TerrainDefOf.Soil;
 
@@ -36,9 +39,10 @@ namespace Settlement_Services.Services.Land
                     map.terrainGrid.SetTerrain(cell, paving);
             }
 
-            map.fogGrid.ClearAllFog();
-            MapGenerator.PlayerStartSpot = map.Center;
-            SettlementLandMapParent.For(map).terrainGenerated = true;
+            if (layout.HasPassage) LandPlotPassageGeneration.Generate(map, layout, bunker: false);
+            else map.fogGrid.ClearAllFog();
+            MapGenerator.PlayerStartSpot = layout.Center;
+            parent.terrainGenerated = true;
         }
 
         private static bool Buildable(TerrainDef terrain) => terrain != null && !terrain.IsWater

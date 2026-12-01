@@ -30,6 +30,7 @@ namespace Settlement_Services
             Settlement_Services.Framework.Events.ServiceEventRegistry.ValidateAll();
             HospitalityPackageRegistry.ValidateAll();
             LongEventHandler.ExecuteWhenFinished(SettlementServicesCompatibilityRegistry.Initialize);
+            LongEventHandler.ExecuteWhenFinished(LandPlotExitOrders.Install);
         }
 
         public override string SettingsCategory()

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Defs>
+  <TerrainDef>
+    <defName>SettlementServices_LandExitFill</defName>
+    <label>plot boundary</label>
+    <description>Solid ground outside the usable settlement plot.</description>
+    <texturePath>Terrain/Surfaces/AncientConcrete</texturePath>
+    <color>(73,73,73)</color>
+    <edgeType>Hard</edgeType>
+    <renderPrecedence>390</renderPrecedence>
+    <passability>Impassable</passability>
+    <changeable>false</changeable>
+    <layerable>false</layerable>
+    <fertility>0</fertility>
+    <affordances />
+  </TerrainDef>
+</Defs>

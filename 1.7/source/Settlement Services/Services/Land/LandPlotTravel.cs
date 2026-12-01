@@ -10,7 +10,7 @@ using Verse;
 
 namespace Settlement_Services.Services.Land
 {
-    internal static class LandPlotTravel
+    internal static partial class LandPlotTravel
     {
         internal static bool TileExists(PlanetTile tile)
         {
@@ -141,16 +141,17 @@ namespace Settlement_Services.Services.Land
             if (LandPlotParties.For(caravan) is { } transport)
             {
                 string error = transport.Enter(parent, caravan);
-                if (error == null) CameraJumper.TryJump(parent.Map.Center, parent.Map);
+                if (error == null) CameraJumper.TryJump(SettlementLandMapParent.ArrivalCenter(parent.Map), parent.Map);
                 return error;
             }
             Map map = parent.Map;
             List<Pawn> party = caravan.PawnsListForReading.ToList();
             var vehicleCells = LandPlotParties.Optional?.ClaimedCells(map);
-            List<IntVec3> cells = map.AllCells.Where(cell => cell.Standable(map) && !cell.Fogged(map)
+            CellRect purchased = SettlementLandMapParent.PurchasedArea(map);
+            List<IntVec3> cells = purchased.Cells.Where(cell => cell.Standable(map) && !cell.Fogged(map)
                     && vehicleCells?.Contains(cell) != true
                     && cell.GetFirstPawn(map) == null && cell.GetFirstThing<Fire>(map) == null)
-                .OrderBy(cell => cell.DistanceToSquared(map.Center)).ToList();
+                .OrderBy(cell => cell.DistanceToSquared(purchased.CenterCell)).ToList();
             if (cells.Count < party.Count) return LandPlotService.Key + "ArrivalBlocked";
             var arrival = new Dictionary<Pawn, IntVec3>(party.Count);
             foreach (Pawn pawn in party)
@@ -180,7 +181,7 @@ namespace Settlement_Services.Services.Land
                 parent.InvalidateOccupancy();
             }
 
-            CameraJumper.TryJump(map.Center, map);
+            CameraJumper.TryJump(purchased.CenterCell, map);
             return null;
         }
 
@@ -224,12 +225,17 @@ namespace Settlement_Services.Services.Land
                 parent.Tile = PlanetTile.Invalid;
                 parent.SetFaction(Faction.OfPlayer);
                 parent.mapGenerator = generator;
+                if (LandPlotExitOrders.Ready && SettlementLandMapParent.IsPlotGenerator(generator))
+                    parent.layoutVersion = LandPlotLayoutVersion.ExitPassage;
+                var layout = new LandPlotLayout(parent.layoutVersion, plot.width, plot.length);
                 parent.transfers++;
                 busy = true;
-                Map map = MapGenerator.GenerateMap(new IntVec3(plot.width, 1, plot.length), parent,
+                Map map = MapGenerator.GenerateMap(layout.MapSize, parent,
                     parent.mapGenerator, isPocketMap: true);
                 if (!parent.MatchesPlotMap(plot, map) || parent.Map != map || !parent.terrainGenerated)
                     throw new InvalidOperationException("Land map generation did not complete.");
+                if (layout.HasPassage)
+                    LandPlotPassageGeneration.Validate(map, layout, plot.bunkerInterior, finalized: true);
                 Find.World.pocketMaps.Add(parent);
                 plot.parent = parent;
                 plot.generated = true;
@@ -296,7 +302,7 @@ namespace Settlement_Services.Services.Land
                 {
                     parent.lastVehicleRecoveryBlock = blocked;
                     Messages.Message((LandPlotService.Key + "VehicleRecoveryHeld").Translate(blocked.Translate()),
-                        new LookTargets(map.Center, map), MessageTypeDefOf.CautionInput);
+                        new LookTargets(SettlementLandMapParent.ArrivalCenter(map), map), MessageTypeDefOf.CautionInput);
                 }
                 if (blocked != null) return false;
                 parent.lastVehicleRecoveryBlock = null;
@@ -356,9 +362,7 @@ namespace Settlement_Services.Services.Land
                 if (pawn.holdingOwner != null && !pawn.holdingOwner.Remove(pawn)) return false;
                 if (receiver != null)
                 {
-                    if (!receiver.pawns.TryAdd(pawn, false) || !receiver.ContainsPawn(pawn)) return false;
-                    if (!Find.WorldPawns.Contains(pawn)) Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.KeepForever);
-                    secured = Find.WorldPawns.Contains(pawn);
+                    secured = MoveToReceiver(pawn, receiver);
                 }
                 else
                 {
@@ -382,9 +386,17 @@ namespace Settlement_Services.Services.Land
                     if (receiver?.ContainsPawn(pawn) == true) receiver.RemovePawn(pawn);
                     if (Find.WorldPawns.Contains(pawn)) Find.WorldPawns.RemovePawn(pawn);
                     if (pawn.holdingOwner == null && (origin == null || origin.Owner is Caravan || !origin.TryAdd(pawn, false)))
-                        GenSpawn.Spawn(pawn, cell.InBounds(map) ? cell : map.Center, map);
+                        GenSpawn.Spawn(pawn, cell.InBounds(map) ? cell : SettlementLandMapParent.ArrivalCenter(map), map);
                 }
             }
+        }
+
+        private static bool MoveToReceiver(Pawn pawn, Caravan receiver)
+        {
+            if (pawn.Spawned || !receiver.pawns.TryAdd(pawn, false)) return false;
+            if (!Find.WorldPawns.Contains(pawn)) Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.KeepForever);
+            return !pawn.Spawned && pawn.holdingOwner == receiver.pawns && receiver.ContainsPawn(pawn)
+                && Find.WorldPawns.Contains(pawn);
         }
     }
 }

@@ -98,7 +98,7 @@ namespace Settlement_Services.Services.Land
                 {
                     int spawnedCount = map.spawnedThings.Count;
                     int listedCount = map.listerThings.AllThings.Count;
-                    Region arrivalRegion = map.regionGrid.GetRegionAt_NoRebuild_InvalidAllowed(map.Center);
+                    Region arrivalRegion = map.regionGrid.GetRegionAt_NoRebuild_InvalidAllowed(SettlementLandMapParent.ArrivalCenter(map));
                     try
                     {
                         LandPlotTravel.TryRemoveMap(parent, ex => LogFailure("could not tear down the map", ex));

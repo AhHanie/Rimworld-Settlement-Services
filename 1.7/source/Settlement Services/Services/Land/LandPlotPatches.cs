@@ -121,6 +121,10 @@ namespace Settlement_Services.Services.Land
             foreach (Type type in new[] { typeof(Designator_ZoneAdd), typeof(Designator_AreaBuildRoof),
                 typeof(Designator_AreaNoRoof), typeof(Designator_RemoveFloor), typeof(Designator_Smooth) })
                 Patch(type, nameof(Designator.CanDesignateCell), nameof(CheckDesignation));
+            foreach (Type type in new[] { typeof(Designator_PaintFloor), typeof(Designator_RemoveFloorPaint) })
+                Patch(type, nameof(Designator.CanDesignateCell), nameof(CheckPassageCellDesignation));
+            foreach (Type type in new[] { typeof(Designator_Mine), typeof(Designator_MineVein), typeof(Designator_Deconstruct) })
+                Patch(type, nameof(Designator.CanDesignateThing), nameof(CheckPassageSupportDesignation));
             Patch(typeof(TickManager), nameof(TickManager.DoSingleTick), nameof(ProcessTransitions), true);
 
             Ready = failures.Count == 0;
@@ -339,14 +343,18 @@ namespace Settlement_Services.Services.Land
 
         private static bool CheckBlueprint(BuildableDef entDef, IntVec3 center, Rot4 rot, Map map, ref AcceptanceReport __result)
         {
-            if (!SettlementLandMapParent.IsPlot(map)) return true;
+            if (SettlementLandMapParent.For(map) is not { } parent) return true;
             if (SettlementLandMapParent.RecoveryOrdersOnly(map))
             {
                 __result = (LandPlotService.Key + "RecoveryOrders").Translate();
                 return false;
             }
+            CellRect footprint = GenAdj.OccupiedRect(center, rot, entDef.Size);
+            if (parent.TryGetLayout(map, out LandPlotLayout layout) && layout.HasPassage
+                && (footprint.Overlaps(layout.Band) || footprint.Overlaps(layout.Opening)))
+                return RejectPassageOrder(ref __result);
             if (entDef is ThingDef def && def.passability != Traversability.Standable
-                && GenAdj.OccupiedRect(center, rot, def.Size).Overlaps(SettlementLandMapParent.ArrivalArea(map)))
+                && footprint.Overlaps(SettlementLandMapParent.ArrivalArea(map)))
             {
                 __result = (LandPlotService.Key + "KeepArrivalClear").Translate();
                 return false;
@@ -356,20 +364,49 @@ namespace Settlement_Services.Services.Land
 
         private static bool AllowConstruction(Thing t) => !SettlementLandMapParent.RecoveryOrdersOnly(t.MapHeld);
 
-        private static bool CheckDesignation(Designator __instance, ref AcceptanceReport __result)
+        private static bool CheckDesignation(Designator __instance, IntVec3 c, ref AcceptanceReport __result)
         {
-            if (!SettlementLandMapParent.RecoveryOrdersOnly(Find.CurrentMap)) return true;
+            if (!SettlementLandMapParent.RecoveryOrdersOnly(__instance.Map))
+                return CheckPassageCellDesignation(__instance, c, ref __result);
             __result = (LandPlotService.Key + "RecoveryOrders").Translate();
+            return false;
+        }
+
+        private static bool CheckPassageCellDesignation(Designator __instance, IntVec3 c, ref AcceptanceReport __result) =>
+            (!ReservedPassageCell(__instance.Map, c) && !ProtectedSupport(__instance.Map, c)) || RejectPassageOrder(ref __result);
+
+        private static bool CheckPassageSupportDesignation(Thing t, ref AcceptanceReport __result) =>
+            !ProtectedSupport(t.MapHeld, t.PositionHeld) || RejectPassageOrder(ref __result);
+
+        private static bool ReservedPassageCell(Map map, IntVec3 cell) =>
+            SettlementLandMapParent.For(map) is { } parent && parent.TryGetLayout(map, out LandPlotLayout layout)
+            && layout.Reserved(cell);
+
+        private static bool ProtectedSupport(Map map, IntVec3 cell) =>
+            map?.generatorDef?.defName == LandPlotService.BunkerGeneratorName
+            && SettlementLandMapParent.For(map) is { } parent && parent.TryGetLayout(map, out LandPlotLayout layout)
+            && layout.OpeningSupport(cell);
+
+        private static bool RejectPassageOrder(ref AcceptanceReport result)
+        {
+            result = (LandPlotService.Key + "KeepExitClear").Translate();
             return false;
         }
 
         private static bool CheckConstructionJob(JobDriver __instance)
         {
-            JobDef def = __instance.job?.def;
-            if (def == null || (def != JobDefOf.FinishFrame && def != JobDefOf.PlaceNoCostFrame
-                && def != JobDefOf.BuildRoof && def != JobDefOf.RemoveRoof && def != JobDefOf.RemoveFloor
-                && def != JobDefOf.SmoothFloor && def != JobDefOf.SmoothWall)
-                || !SettlementLandMapParent.RecoveryOrdersOnly(__instance.pawn.MapHeld)) return true;
+            Job job = __instance.job;
+            JobDef def = job?.def;
+            Map map = __instance.pawn.MapHeld;
+            if (def == null || !SettlementLandMapParent.IsPlot(map)) return true;
+            bool terrainWork = def == JobDefOf.BuildRoof || def == JobDefOf.RemoveRoof || def == JobDefOf.RemoveFloor
+                || def == JobDefOf.SmoothFloor || def == JobDefOf.SmoothWall;
+            bool recoveryBlocked = (terrainWork || def == JobDefOf.FinishFrame || def == JobDefOf.PlaceNoCostFrame)
+                && SettlementLandMapParent.RecoveryOrdersOnly(map);
+            bool passageBlocked = ((terrainWork || def == JobDefOf.PaintFloor) && ReservedPassageCell(map, job.targetA.Cell))
+                || ((def == JobDefOf.Mine || def == JobDefOf.Deconstruct || def == JobDefOf.DeconstructForBlueprint
+                    || def == JobDefOf.Uninstall || def == JobDefOf.SmoothWall) && ProtectedSupport(map, job.targetA.Cell));
+            if (!recoveryBlocked && !passageBlocked) return true;
             if (__instance.pawn.jobs.curDriver == __instance)
                 __instance.pawn.jobs.EndCurrentJob(JobCondition.Incompletable, startNewJob: false);
             return false;

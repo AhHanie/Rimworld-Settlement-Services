@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
+using Settlement_Services.Services.Land;
 using Verse;
 
 namespace Settlement_Services.Framework.Compat.VehicleFramework
@@ -12,6 +13,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
         private sealed class VehiclePlotPacking
         {
             private readonly Map map;
+            private readonly CellRect purchased;
             private readonly List<Pawn> carriers;
             private readonly HashSet<ThingOwner> departingInventories;
             private readonly List<TransferableOneWay> transferables;
@@ -24,6 +26,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                 List<TransferableOneWay> transferables, HashSet<IntVec3> vehicleCells)
             {
                 this.map = map;
+                purchased = SettlementLandMapParent.PurchasedArea(map);
                 this.transferables = transferables;
                 this.vehicleCells = vehicleCells;
                 carriers = party.Where(pawn => pawn.inventory?.innerContainer != null && !pawn.Dead)
@@ -70,12 +73,12 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                 return null;
             }
 
-            private IntVec3 FindDropCell(Thing thing, HashSet<IntVec3> reserved) => map.AllCells
+            private IntVec3 FindDropCell(Thing thing, HashSet<IntVec3> reserved) => purchased.Cells
                 .Where(cell => !reserved.Contains(cell) && ClearDropCell(thing, cell))
                 .OrderBy(cell => cell.DistanceToSquared(thing.PositionHeld)).FirstOrDefault(IntVec3.Invalid);
 
             private bool ClearDropCell(Thing thing, IntVec3 cell) =>
-                !vehicleCells.Contains(cell) && cell.Standable(map) && !cell.Fogged(map) && cell.GetItemCount(map) == 0
+                purchased.Contains(cell) && !vehicleCells.Contains(cell) && cell.Standable(map) && !cell.Fogged(map) && cell.GetItemCount(map) == 0
                 && cell.GetMaxItemsAllowedInCell(map) > 0
                 && !cell.GetThingList(map).Any(other => other is Fire || GenSpawn.SpawningWipes(thing.def, other.def));
 

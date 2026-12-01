@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Defs>
+  <JobDef>
+    <defName>SettlementServices_LeaveLandOnFoot</defName>
+    <driverClass>Settlement_Services.Services.Land.JobDriver_LeaveSettlementLand</driverClass>
+    <reportString>Leaving settlement land.</reportString>
+    <carryThingAfterJob>true</carryThingAfterJob>
+    <dropThingBeforeJob>false</dropThingBeforeJob>
+  </JobDef>
+</Defs>

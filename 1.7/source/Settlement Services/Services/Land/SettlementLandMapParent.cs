@@ -15,6 +15,7 @@ namespace Settlement_Services.Services.Land
         internal int transfers;
         internal string lastVehicleRecoveryBlock;
         internal bool terrainGenerated;
+        internal LandPlotLayoutVersion layoutVersion;
         internal PlanetTile departureTile = PlanetTile.Invalid;
         private bool occupancyDirty = true;
         private bool occupied;
@@ -29,8 +30,23 @@ namespace Settlement_Services.Services.Land
         internal bool MatchesPlot(LandPlotRecord plot) => plotId == plot.id && (hostId < 0 || hostId == plot.hostId);
 
         internal bool MatchesPlotMap(LandPlotRecord plot, Map map) => MatchesPlot(plot)
-            && map is { Disposed: false, IsPocketMap: true } && map.Parent == this
-            && map.Size.x == plot.width && map.Size.z == plot.length;
+            && TryGetLayout(map, out LandPlotLayout layout)
+            && map.generatorDef == LandPlotService.GeneratorFor(plot.bunkerInterior)
+            && layout.Purchased.Width == plot.width && layout.Purchased.Height == plot.length;
+
+        internal bool TryGetLayout(Map map, out LandPlotLayout layout)
+        {
+            layout = default;
+            return map is { Disposed: false, IsPocketMap: true } && map.Parent == this
+                && map.generatorDef == mapGenerator && IsPlotGenerator(mapGenerator)
+                && LandPlotLayout.TryGet(layoutVersion, map.Size, out layout);
+        }
+
+        internal static bool IsPlotGenerator(MapGeneratorDef generator) => generator != null
+            && (generator == LandPlotService.GeneratorFor(false) || generator == LandPlotService.GeneratorFor(true));
+
+        internal static CellRect PurchasedArea(Map map) => For(map) is { } parent && parent.TryGetLayout(map, out var layout)
+            ? layout.Purchased : CellRect.WholeMap(map);
 
         internal static bool Frozen(Map map)
         {
@@ -82,7 +98,8 @@ namespace Settlement_Services.Services.Land
                 .Where(pawn => pawn is { Dead: false, Destroyed: false });
         }
 
-        internal static CellRect ArrivalArea(Map map) => CellRect.CenteredOn(map.Center, 1);
+        internal static IntVec3 ArrivalCenter(Map map) => PurchasedArea(map).CenterCell;
+        internal static CellRect ArrivalArea(Map map) => CellRect.CenteredOn(ArrivalCenter(map), 1);
 
         public override bool ShouldRemoveMapNow(out bool alsoRemoveWorldObject)
         {
@@ -100,6 +117,7 @@ namespace Settlement_Services.Services.Land
             Scribe_Values.Look(ref plotId, "settlementLandPlotId");
             Scribe_Values.Look(ref hostId, "settlementLandHostId", -1);
             Scribe_Values.Look(ref departureTile, "settlementLandDepartureTile", PlanetTile.Invalid);
+            Scribe_Values.Look(ref layoutVersion, "settlementLandLayout", LandPlotLayoutVersion.Rectangle);
             Scribe_Values.Look(ref vacantSince, "settlementLandVacantSince", -1);
         }
     }

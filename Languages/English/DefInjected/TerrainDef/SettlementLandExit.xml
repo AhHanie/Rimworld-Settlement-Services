@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<LanguageData>
+  <SettlementServices_LandExitFill.label>plot boundary</SettlementServices_LandExitFill.label>
+  <SettlementServices_LandExitFill.description>Solid ground outside the usable settlement plot.</SettlementServices_LandExitFill.description>
+</LanguageData>

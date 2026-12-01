@@ -51,6 +51,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
         {
             if (!entryBound || !custodyBound || !safetyPatches) return Key + "VehicleArrivalUnavailable";
             Map map = parent.Map;
+            CellRect purchased = SettlementLandMapParent.PurchasedArea(map);
             Pawn[] direct = caravan.pawns.InnerListForReading.ToArray();
             HeldState[] custody = SnapshotHeld(direct);
             var initial = direct.Select(pawn => new PawnState(this, pawn)).ToArray();
@@ -63,7 +64,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                     initializeVehicleMap.Invoke(null, new object[] { def, map });
                 object claims = positionManager.Invoke(null, new object[] { map });
                 if (claims == null) return Key + "VehicleArrivalUnavailable";
-                arrival = PlanArrival(direct, map, claims);
+                arrival = PlanArrival(direct, map, claims, purchased);
                 if (arrival == null) return Key + "VehicleFootprintBlocked";
                 if (!caravan.pawns.InnerListForReading.SequenceEqual(direct) || !custody.All(item => item.Preserved)) return Key + "Changed";
 
@@ -73,7 +74,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                     {
                         foreach (Arrival position in arrival)
                         {
-                            if (!ClearArrival(position, map, claims) || position.Pawn.holdingOwner != caravan.pawns)
+                            if (!ClearArrival(position, map, claims, purchased) || position.Pawn.holdingOwner != caravan.pawns)
                                 throw new InvalidOperationException($"Arrival changed for {position.Pawn.ThingID}.");
                             Pawn pawn = position.Pawn;
                             // Clear the rendering angle before Vehicle Framework claims its occupied cells.
@@ -168,9 +169,9 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
             else if (pawn.drafter != null && !pawn.InMentalState) pawn.drafter.Drafted = value;
         }
 
-        private List<Arrival> PlanArrival(Pawn[] party, Map map, object claims)
+        private List<Arrival> PlanArrival(Pawn[] party, Map map, object claims, CellRect purchased)
         {
-            IntVec3[] cells = map.AllCells.OrderBy(cell => cell.DistanceToSquared(map.Center)).ToArray();
+            IntVec3[] cells = purchased.Cells.OrderBy(cell => cell.DistanceToSquared(purchased.CenterCell)).ToArray();
             Pawn[] vehicles = party.Where(IsVehicle).OrderByDescending(pawn => pawn.def.Size.Area).ToArray();
             Pawn[] walkers = party.Where(pawn => !IsVehicle(pawn)).ToArray();
             foreach (Arrival first in Candidates(vehicles[0]).Take(32))
@@ -203,16 +204,16 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                             footprint = footprint.Union(rect.Cells);
                         }
                         var candidate = new Arrival(pawn, cell, rotation, footprint.ToArray(), vehicle);
-                        if (ClearArrival(candidate, map, claims)) yield return candidate;
+                        if (ClearArrival(candidate, map, claims, purchased)) yield return candidate;
                     }
             }
         }
 
-        private bool ClearArrival(Arrival arrival, Map map, object claims)
+        private bool ClearArrival(Arrival arrival, Map map, object claims, CellRect purchased)
         {
             foreach (IntVec3 cell in arrival.Footprint)
             {
-                if (!cell.InBounds(map) || cell.Fogged(map) || (bool)claimed.Invoke(claims, new object[] { cell })
+                if (!purchased.Contains(cell) || cell.Fogged(map) || (bool)claimed.Invoke(claims, new object[] { cell })
                     || cell.GetThingList(map).Any(thing => thing is Pawn or Fire || GenSpawn.SpawningWipes(arrival.Pawn.def, thing.def)))
                     return false;
                 if (arrival.Vehicle)
