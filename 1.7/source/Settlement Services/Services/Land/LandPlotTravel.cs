@@ -53,13 +53,13 @@ namespace Settlement_Services.Services.Land
             bool exact = !plot.Due(LandPlotPolicy.Now) && !plot.RecoveryOnly(LandPlotPolicy.Now) && !plot.recoveryError
                 && host is { Spawned: true, Destroyed: false, Visitable: true } && LandPlotService.EligibleHost(host)
                 && host.Faction?.HostileTo(Faction.OfPlayer) != true;
-            return ResolveVisit(caravan, exact ? host.Tile : plot.hostTile, exact, plot.bunkerInterior, out tile);
+            return ResolveVisit(caravan, exact ? host.Tile : plot.hostTile, exact, out tile);
         }
 
-        private static string ResolveVisit(Caravan caravan, PlanetTile anchor, bool exact, bool bunker, out PlanetTile tile)
+        private static string ResolveVisit(Caravan caravan, PlanetTile anchor, bool exact, out PlanetTile tile)
         {
             if (LandPlotParties.For(caravan) is { } transport)
-                return transport.ResolveEntry(caravan, anchor, exact, bunker, out tile);
+                return transport.ResolveEntry(caravan, anchor, exact, out tile);
             tile = RecoveryTile(anchor);
             return tile.Valid ? null : LandPlotService.Key + "NoDepartureTile";
         }
@@ -71,8 +71,7 @@ namespace Settlement_Services.Services.Land
         }
 
         private static string ResolveOrphanVisit(SettlementLandMapParent parent, Caravan caravan, out PlanetTile tile) =>
-            ResolveVisit(caravan, parent.departureTile, false,
-                parent.Map?.generatorDef?.defName == LandPlotService.BunkerGeneratorName, out tile);
+            ResolveVisit(caravan, parent.departureTile, false, out tile);
 
         internal static string EntryBlock(LandPlotRecord plot, Caravan caravan)
         {

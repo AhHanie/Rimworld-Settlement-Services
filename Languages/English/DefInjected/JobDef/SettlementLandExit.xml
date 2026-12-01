@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <LanguageData>
   <SettlementServices_LeaveLandOnFoot.reportString>Leaving settlement land.</SettlementServices_LeaveLandOnFoot.reportString>
+  <SettlementServices_LeaveLandByVehicle.reportString>Driving out of settlement land.</SettlementServices_LeaveLandByVehicle.reportString>
 </LanguageData>

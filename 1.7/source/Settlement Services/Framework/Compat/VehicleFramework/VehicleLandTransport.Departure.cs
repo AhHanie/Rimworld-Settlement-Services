@@ -9,6 +9,7 @@ using RimWorld.Planet;
 using Settlement_Services.Framework.Custody;
 using Settlement_Services.Services.Land;
 using Verse;
+using Verse.AI;
 
 namespace Settlement_Services.Framework.Compat.VehicleFramework
 {
@@ -112,6 +113,33 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
             catch (Exception ex)
             {
                 Report($"plot {parent.plotId} packing dialog", ex);
+                return Key + "VehicleDepartureFailed";
+            }
+        }
+
+        public string DepartFromPassage(Pawn pawn, Job job)
+        {
+            Map map = pawn.Map;
+            try
+            {
+                if (pawn.CurJob != job || job.def != passageExitJob) return ExitUnavailable;
+                string blocked = VehicleExitBlock(pawn, map, out var parent, out var layout);
+                if (blocked != null) return blocked;
+                if (pawn.Position != job.targetA.Cell || !ClearExitFootprint(pawn, layout, pawn.Position, fullRotation.GetValue(pawn)))
+                    return ExitNoPath;
+
+                var vehicles = new List<Pawn> { pawn };
+                blocked = ResolveGroundTile(vehicles, parent.departureTile, false, out PlanetTile tile);
+                if (blocked != null) return blocked;
+                blocked = MoveToWorld(parent, ExpandParty(vehicles), vehicles, tile, new List<SeatChange>(), null, out Caravan formed);
+                if (blocked != null) return blocked;
+                TryRecover(() => Messages.Message("MessageReformedCaravan".Translate(), formed,
+                    MessageTypeDefOf.TaskCompletion, historical: false), $"departure message for caravan {formed.ID}");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                Report(ExitHarmonyId + " transfer", ex);
                 return Key + "VehicleDepartureFailed";
             }
         }

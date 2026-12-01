@@ -7,4 +7,11 @@
     <carryThingAfterJob>true</carryThingAfterJob>
     <dropThingBeforeJob>false</dropThingBeforeJob>
   </JobDef>
+  <JobDef>
+    <defName>SettlementServices_LeaveLandByVehicle</defName>
+    <driverClass>Settlement_Services.Services.Land.JobDriver_LeaveSettlementLandByVehicle</driverClass>
+    <reportString>Driving out of settlement land.</reportString>
+    <carryThingAfterJob>true</carryThingAfterJob>
+    <dropThingBeforeJob>false</dropThingBeforeJob>
+  </JobDef>
 </Defs>

@@ -20,9 +20,7 @@ namespace Settlement_Services.Services.Land
 
         internal static void Install()
         {
-            if (!ModsConfig.IsActive(PackageId) || !LoadedModManager.RunningModsListForReading.Any(mod =>
-                string.Equals(mod.PackageIdPlayerFacing, PackageId, StringComparison.OrdinalIgnoreCase)
-                && mod.assemblies.loadedAssemblies.Any(assembly => assembly.GetName().Name == "LeaveTheMap"))) return;
+            if (!JustLeaveAlreadyLoaded()) return;
 
             try
             {
@@ -50,6 +48,11 @@ namespace Settlement_Services.Services.Land
             }
         }
 
+        internal static bool JustLeaveAlreadyLoaded() =>
+            ModsConfig.IsActive(PackageId) && LoadedModManager.RunningModsListForReading.Any(mod =>
+                string.Equals(mod.PackageIdPlayerFacing, PackageId, StringComparison.OrdinalIgnoreCase)
+                && mod.assemblies.loadedAssemblies.Any(assembly => assembly.GetName().Name == "LeaveTheMap"));
+
         internal static bool TryGetPassage(Map map, out CellRect passage)
         {
             passage = default;
@@ -59,9 +62,12 @@ namespace Settlement_Services.Services.Land
             return true;
         }
 
-        internal static bool IsExitCell(Map map, CellRect passage, IntVec3 cell) => passage.Contains(cell)
+        // Vehicle Framework's vehicles are PassThroughOnly, even in their own exit footprint.
+        internal static bool IsExitCell(Map map, CellRect passage, IntVec3 cell, Pawn ignoreOccupant = null) => passage.Contains(cell)
             && cell.InBounds(map) && cell.GetTerrain(map).passability == Traversability.Standable
-            && cell.Standable(map) && !cell.Fogged(map);
+            && !cell.Fogged(map)
+            && (ignoreOccupant == null ? cell.Standable(map) : cell.GetThingList(map).All(thing =>
+                thing == ignoreOccupant || thing.def.passability == Traversability.Standable));
 
         internal static bool IsExitCell(Map map, IntVec3 cell) =>
             TryGetPassage(map, out CellRect passage) && IsExitCell(map, passage, cell);

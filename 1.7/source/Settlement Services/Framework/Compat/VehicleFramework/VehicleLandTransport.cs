@@ -69,6 +69,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
             Bind("plot arrival", BindEntry);
             Bind("plot departure", BindDeparture);
             Bind("plot exit guards", InstallGuards);
+            Bind(ExitHarmonyId, InstallExitOrder);
             Bind("vehicle cargo cache", () =>
             {
                 statHandler = Field(vehicleType, "statHandler");
@@ -185,10 +186,9 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
 
         private static bool ValidMember(Pawn pawn) => pawn is { Dead: false, Destroyed: false, inventory: not null };
 
-        public string ResolveEntry(Caravan caravan, PlanetTile anchor, bool exact, bool bunker, out PlanetTile tile)
+        public string ResolveEntry(Caravan caravan, PlanetTile anchor, bool exact, out PlanetTile tile)
         {
             tile = anchor;
-            if (bunker) return Key + "VehicleBunkerEntry";
             if (!entryBound || !custodyBound || !safetyPatches) return Key + "VehicleArrivalUnavailable";
             return ResolveGroundTile(caravan.pawns.InnerListForReading.Where(IsVehicle).ToList(), anchor, exact, out tile);
         }

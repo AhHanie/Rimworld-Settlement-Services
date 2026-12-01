@@ -108,6 +108,10 @@
   <SettlementServices.Land.HostLostBody>{1}, the host of plot {0}, is gone. Use the plot command with a caravan at the former settlement tile or its nearest passable recovery tile. Existing rental deadlines still apply.</SettlementServices.Land.HostLostBody>
   <SettlementServices.Land.KeepExitClear>Keep the settlement plot exit and its supports clear.</SettlementServices.Land.KeepExitClear>
   <SettlementServices.Land.ExitOnFoot>Leave settlement land on foot</SettlementServices.Land.ExitOnFoot>
+  <SettlementServices.Land.ExitByVehicle>Leave settlement land by vehicle</SettlementServices.Land.ExitByVehicle>
+  <SettlementServices.Land.VehicleExitNoPath>No clear, reachable approach fits this vehicle at the passage. Use Leave settlement land to pack a caravan.</SettlementServices.Land.VehicleExitNoPath>
+  <SettlementServices.Land.VehicleExitIneligible>The vehicle must be drafted and able to drive, with a capable caravan owner aboard.</SettlementServices.Land.VehicleExitIneligible>
+  <SettlementServices.Land.VehicleExitUnavailable>The vehicle passage order is unavailable. Use Leave settlement land to pack a caravan.</SettlementServices.Land.VehicleExitUnavailable>
   <SettlementServices.Land.ExitIneligible>Only drafted, able colonists on foot can use this exit. Use Leave settlement land to pack a caravan.</SettlementServices.Land.ExitIneligible>
   <SettlementServices.Land.ExitNoPath>No reachable, unreserved exit cell is available.</SettlementServices.Land.ExitNoPath>
   <SettlementServices.Land.ExitCarryBlocked>This colonist must put down what they are carrying before leaving.</SettlementServices.Land.ExitCarryBlocked>

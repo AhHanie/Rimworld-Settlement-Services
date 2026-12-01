@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
+using Verse.AI;
 
 namespace Settlement_Services.Services.Land
 {
@@ -19,8 +20,12 @@ namespace Settlement_Services.Services.Land
         IEnumerable<Pawn> PlotVehicles(Map map);
         IEnumerable<Pawn> Occupants(Pawn vehicle);
         HashSet<IntVec3> ClaimedCells(Map map);
-        string ResolveEntry(Caravan caravan, PlanetTile anchor, bool exact, bool bunker, out PlanetTile tile);
+        string ResolveEntry(Caravan caravan, PlanetTile anchor, bool exact, out PlanetTile tile);
         string Enter(SettlementLandMapParent parent, Caravan caravan);
+        string PrepareVehicleExit(Pawn pawn, Job job);
+        string CheckVehicleExitPath(Pawn pawn, Job job, bool restoreRotation, out bool arrived);
+        void StopVehicleExit(Pawn pawn, Job job);
+        string DepartFromPassage(Pawn pawn, Job job);
         bool CanOpenPacking { get; }
         PlanetTile PackingTile(Dialog_FormCaravan dialog, PlanetTile anchor, PlanetTile footTile);
         string Depart(SettlementLandMapParent parent, Dialog_FormCaravan dialog);
