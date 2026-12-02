@@ -75,8 +75,14 @@ namespace Settlement_Services.UI
             if (!freshQuote.IsValid)
                 return Reject(freshQuote.validationErrors.First(), out failureMessage);
 
-            if (payment.IsBarter && freshQuote.totalCost != quote.totalCost)
-                return Reject("SettlementServices.Error.BarterPriceChanged", out failureMessage);
+            if (freshQuote.totalCost != quote.totalCost)
+            {
+                if (payment.IsBarter)
+                    return Reject("SettlementServices.Error.BarterPriceChanged", out failureMessage);
+
+                if (session.def.Worker.SilverPriceChangedErrorKey is string priceChangedErrorKey)
+                    return Reject(priceChangedErrorKey, out failureMessage);
+            }
 
             ServiceJobRecord job = SettlementServiceOrchestrator.CreateDraftJob(request, session.def);
             if (!domain.TryTransition(job.jobId, ServiceJobStatus.Quoted))

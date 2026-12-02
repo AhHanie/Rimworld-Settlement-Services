@@ -117,6 +117,11 @@ namespace Settlement_Services.Framework
                     return false;
                 }
             }
+            else if (plan.Quote.totalCost != quote.totalCost && def.Worker.SilverPriceChangedErrorKey is string priceChangedErrorKey)
+            {
+                job.lastErrorKey = priceChangedErrorKey;
+                return false;
+            }
             else if (!provider.TryDebit(plan.Quote.totalCost, request, out string payErrorKey))
             {
                 job.lastErrorKey = payErrorKey;

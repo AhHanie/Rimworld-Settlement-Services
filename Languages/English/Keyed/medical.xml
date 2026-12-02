@@ -3,6 +3,9 @@
     <SettlementServices.Label.ImplantChoice>Implant</SettlementServices.Label.ImplantChoice>
     <SettlementServices.Error.NoUrgentTreatmentNeeded>Nothing life-threatening or bleeding to stabilize.</SettlementServices.Error.NoUrgentTreatmentNeeded>
     <SettlementServices.Error.NothingToTreat>No treatable condition found.</SettlementServices.Error.NothingToTreat>
+    <SettlementServices.Label.ExtendedTreatmentSingleCondition>The base care fee covers one condition.</SettlementServices.Label.ExtendedTreatmentSingleCondition>
+    <SettlementServices.Label.ExtendedTreatmentAdditionalConditions>{0} treatable conditions increase the base care fee by {1}.</SettlementServices.Label.ExtendedTreatmentAdditionalConditions>
+    <SettlementServices.Error.ExtendedTreatmentPriceChanged>The treatment price changed. Review the updated quote and confirm again.</SettlementServices.Error.ExtendedTreatmentPriceChanged>
     <SettlementServices.Error.NoCompatibleImplants>No compatible implant or body part available for this patient.</SettlementServices.Error.NoCompatibleImplants>
     <SettlementServices.Error.ConflictingSurgeries>Two or more selected operations affect the same body part chain and cannot be performed together.</SettlementServices.Error.ConflictingSurgeries>
     <SettlementServices.LineItem.SurgeryPart>Implant: {0}</SettlementServices.LineItem.SurgeryPart>

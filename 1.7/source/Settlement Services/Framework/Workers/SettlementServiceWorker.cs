@@ -42,6 +42,7 @@ namespace Settlement_Services.Framework.Workers
         public virtual bool CanLeaveEarly(ServiceJobContext ctx) => false;
 
         public virtual ServiceConfirmationWarning GetConfirmationWarning(SettlementServiceRequest request) => null;
+        public virtual string SilverPriceChangedErrorKey => null;
 
         public virtual string GetTargetBlockReason(Thing target) => null;
 
