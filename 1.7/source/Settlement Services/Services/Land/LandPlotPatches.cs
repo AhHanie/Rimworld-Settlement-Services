@@ -121,6 +121,7 @@ namespace Settlement_Services.Services.Land
             Patch(typeof(MapTemperature), "get_SeasonalTemp", nameof(SeasonalTemperature), true);
             Patch(typeof(GenLocalDate), "LocationForDate", nameof(ThingLocation), true);
             LandPlotEnvironment.InstallTileHooks(harmony, failures);
+            LandPlotQuestPlacement.Install(harmony);
             Patch(typeof(Scenario), nameof(Scenario.PostMapGenerate), nameof(AllowMapEffect));
             Patch(typeof(MapDrawer), nameof(MapDrawer.Dispose), nameof(DisposeMapDrawer));
             Patch(typeof(PassingShipManager), nameof(PassingShipManager.AddShip), nameof(AllowMapField));
