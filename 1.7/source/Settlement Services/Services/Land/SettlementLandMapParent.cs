@@ -55,6 +55,11 @@ namespace Settlement_Services.Services.Land
                 && parent.transfers == 0 && !parent.Occupied(map);
         }
 
+        internal static bool IsConfirmedVacant(Map map, int now) =>
+            map is { Disposed: false, IsPocketMap: true, mapPawns: not null, Parent: SettlementLandMapParent parent }
+            && parent.transfers == 0 && !parent.occupancyDirty && now < parent.nextOccupancyCheck && !parent.occupied
+            && !LandPlotPatches.IsPacking(map);
+
         internal static bool RecoveryOrdersOnly(Map map)
         {
             var parent = For(map);

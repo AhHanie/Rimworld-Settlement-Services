@@ -131,6 +131,53 @@ namespace Settlement_Services.Services.Land
             if (!Ready)
                 Log.Error("[Settlement Services] Settlement land cannot sell or open plots because required patches failed: "
                     + string.Join(", ", failures));
+            InstallWorldSpeedInfix(harmony);
+        }
+
+        private static void InstallWorldSpeedInfix(Harmony harmony)
+        {
+            try
+            {
+                MethodInfo original = AccessTools.PropertyGetter(typeof(TickManager), nameof(TickManager.TickRateMultiplier))
+                    ?? throw new MissingMethodException(typeof(TickManager).FullName, "get_TickRateMultiplier");
+                PropertyInfo mapCount = AccessTools.Property(typeof(List<Map>), nameof(List<Map>.Count));
+                MethodInfo countGetter = mapCount.GetGetMethod();
+                MethodInfo mapsGetter = AccessTools.PropertyGetter(typeof(Find), nameof(Find.Maps));
+                List<CodeInstruction> instructions = PatchProcessor.GetCurrentInstructions(original);
+                int countReads = 0;
+                for (int i = 0; i < instructions.Count; i++)
+                {
+                    if (!instructions[i].Calls(countGetter)) continue;
+                    if (i == 0 || !instructions[i - 1].Calls(mapsGetter))
+                        throw new InvalidOperationException("An unexpected map count read was found in TickRateMultiplier.");
+                    countReads++;
+                }
+                if (countReads != 2)
+                    throw new InvalidOperationException($"Expected two Find.Maps.Count reads in TickRateMultiplier, found {countReads}.");
+
+                var patch = new HarmonyMethod(typeof(LandPlotPatches), nameof(WorldSpeedMapCount))
+                {
+                    innerTarget = new InnerTarget(mapCount, InnerTargetKind.Getter)
+                };
+                harmony.CreateProcessor(original).AddInnerPostfix(patch).Patch();
+            }
+            catch (Exception ex)
+            {
+                SupportLog.Error($"Settlement land could not patch world-map speed. {ex}");
+            }
+        }
+
+        private static void WorldSpeedMapCount(List<Map> __instance, ref int __result)
+        {
+            if (__result == 0 || Current.ProgramState != ProgramState.Playing || !WorldRendererUtility.WorldSelected)
+                return;
+
+            int now = Find.TickManager.TicksGame;
+            foreach (Map map in __instance)
+            {
+                if (!SettlementLandMapParent.IsConfirmedVacant(map, now)) return;
+            }
+            __result = 0;
         }
 
         private static void InstallUiInfixes(Harmony harmony)
@@ -165,8 +212,13 @@ namespace Settlement_Services.Services.Land
                 __result = !SettlementLandMapParent.Frozen(plot);
         }
 
-        internal static bool IsPacking(Map map) => map != null && dialogMap != null
-            && Find.WindowStack?.Windows.OfType<Dialog_FormCaravan>().Any(dialog => dialogMap(dialog) == map) == true;
+        internal static bool IsPacking(Map map)
+        {
+            if (map == null || dialogMap == null) return false;
+            WindowStack stack = Find.WindowStack;
+            return stack?.IsOpen<Dialog_FormCaravan>() == true
+                && stack.Windows.OfType<Dialog_FormCaravan>().Any(dialog => dialogMap(dialog) == map);
+        }
 
         private static void ShowDeparture(WidgetRow row, bool worldView)
         {
