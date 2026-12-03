@@ -112,10 +112,11 @@ namespace Settlement_Services.Services.Land
         {
             string blocked = TransactionBlock(settlement, caravan, expected, bunkerInterior);
             if (blocked != null) return blocked;
-            if ((expected?.floorCount ?? ProjectZAdapter.OfferFloorCount(bunkerInterior)) != floorCount
-                || (expected != null && (expected.paidThrough != expectedDeadline || expected.width != width || expected.length != length
-                    || expected.bunkerInterior != bunkerInterior || !rent)))
-                return Key + "Changed";
+            bool changed = expected == null
+                ? !ProjectZAdapter.ValidFloorChoice(floorCount)
+                : expected.floorCount != floorCount || expected.paidThrough != expectedDeadline || expected.width != width
+                    || expected.length != length || expected.bunkerInterior != bunkerInterior || !rent;
+            if (changed) return Key + "Changed";
             int price;
             if (rent)
             {

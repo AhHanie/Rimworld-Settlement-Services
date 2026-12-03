@@ -23,6 +23,8 @@ namespace Settlement_Services.UI
         private int rentalWidth = LandPlotPolicy.MinSide;
         private int rentalLength = LandPlotPolicy.MinSide;
         private int days = 1;
+        private int purchaseFloors;
+        private int rentalFloors;
         private bool bunkerInterior;
         private bool buying;
         private Vector2 scrollPosition;
@@ -125,10 +127,18 @@ namespace Settlement_Services.UI
 
             listing.CheckboxLabeled((LandPlotService.Key + "BunkerOption").Translate(), ref bunkerInterior,
                 (LandPlotService.Key + "BunkerOptionTip").Translate());
-            int floorCount = ProjectZAdapter.OfferFloorCount(bunkerInterior);
+            int floorCount = 1;
             if (ProjectZAdapter.GenerationReady)
-                listing.Label(FloorLine(floorCount), tooltip: (LandPlotService.Key + "FloorCountTip").Translate());
-            else if (ProjectZAdapter.Active && !bunkerInterior)
+            {
+                int maxFloors = ProjectZAdapter.MaxFloors;
+                int selected = buying ? purchaseFloors : rentalFloors;
+                if (selected < 1) selected = ProjectZAdapter.DefaultFloorCount();
+                selected = Mathf.Clamp(selected, 1, maxFloors);
+                floorCount = StepSlider(listing, "Levels", selected, 1, maxFloors, FloorChoiceTip(selected));
+                if (buying) purchaseFloors = floorCount;
+                else rentalFloors = floorCount;
+            }
+            else if (ProjectZAdapter.Active)
                 listing.Label((LandPlotService.Key + "ProjectZPlotSupportRequired").Translate());
             long silver = ShowSilver(listing, domain);
             int total;
@@ -307,9 +317,16 @@ namespace Settlement_Services.UI
 
         private static TaggedString FloorLine(int count) => (LandPlotService.Key + "FloorCount").Translate(count);
 
-        private static int StepSlider(Listing_Standard listing, string key, int value, int min, int max)
+        private string FloorChoiceTip(int floorCount)
         {
-            listing.Label((LandPlotService.Key + key).Translate(value));
+            string tip = (LandPlotService.Key + "FloorChoiceTip").Translate();
+            if (bunkerInterior && floorCount > 1) tip += "\n\n" + (LandPlotService.Key + "BunkerFloorNote").Translate();
+            return tip;
+        }
+
+        private static int StepSlider(Listing_Standard listing, string key, int value, int min, int max, string tooltip = null)
+        {
+            listing.Label((LandPlotService.Key + key).Translate(value), tooltip: tooltip);
             Rect row = listing.GetRect(26f);
             const float stepWidth = 36f;
             if (Widgets.ButtonText(new Rect(row.x, row.y, stepWidth, row.height), "-", active: value > min)) value--;

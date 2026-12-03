@@ -32,6 +32,23 @@ namespace Settlement_Services.Services.Land
 
         internal static void Install(Harmony harmony)
         {
+            TryInstall("player tile fallback", () =>
+            {
+                var target = RequireMethod(typeof(TileFinder), nameof(TileFinder.TryFindRandomPlayerTile),
+                    typeof(PlanetTile).MakeByRefType(), typeof(bool), typeof(Predicate<PlanetTile>), typeof(bool), typeof(PlanetLayer));
+                harmony.CreateProcessor(target).AddPostfix(Patch(nameof(RepairPlayerTile))).Patch();
+            });
+            TryInstall("plot quest map", () =>
+            {
+                var target = RequireMethod(typeof(QuestNode_GetMap), "TryFindMap", typeof(Slate), typeof(Map).MakeByRefType());
+                var postfix = Patch(nameof(UsePlotMap));
+                postfix.priority = Priority.First;
+                harmony.CreateProcessor(target).AddPostfix(postfix).Patch();
+
+                var questTarget = RequireMethod(typeof(QuestGen_Get), nameof(QuestGen_Get.GetMap),
+                    typeof(bool), typeof(int?), typeof(bool));
+                harmony.CreateProcessor(questTarget).AddPostfix(Patch(nameof(UsePlotMapForQuest))).Patch();
+            });
             if (!TryInstall("site tile search", () => InstallSiteSearch(harmony))) return;
 
             bool tracksStashMap = TryInstall("stash home-map lookup", () =>
@@ -72,6 +89,7 @@ namespace Settlement_Services.Services.Land
             try
             {
                 install();
+                InstalledHooks.Add(hook);
                 return true;
             }
             catch (Exception ex)
@@ -79,6 +97,35 @@ namespace Settlement_Services.Services.Land
                 SupportLog.Error($"Settlement land could not install the {hook} hook: {ex}");
                 return false;
             }
+        }
+
+        internal static readonly List<string> InstalledHooks = new List<string>();
+
+        internal static void Diagnose(Action<string> write)
+        {
+            var world = Find.World;
+            var maps = Find.Maps;
+            write("Installed quest hooks: " + string.Join(", ", InstalledHooks));
+            write($"Player home maps: {maps.Count(map => map.IsPlayerHome)}, current map: {Find.CurrentMap}, "
+                + $"colonists outside plots: {PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_FreeColonists_NoSuspended.Count(pawn => !SettlementLandMapParent.IsPlot(pawn.MapHeld))}");
+            foreach (var parent in world.pocketMaps.OfType<SettlementLandMapParent>())
+            {
+                Map map = parent.Map;
+                bool origin = map != null && TryGetPlotOrigin(map, world, maps, true, null, out _, out _);
+                write($"Plot {parent.plotId}: map {map != null}, destroyed {parent.Destroyed}, transfers {parent.transfers}, "
+                    + $"departure {parent.departureTile} (exists {LandPlotTravel.TileExists(parent.departureTile)}), "
+                    + $"host {parent.Contract?.hostTile}, free colonists "
+                    + $"{(map == null ? 0 : SettlementLandMapParent.LivingPawns(map).Count(pawn => pawn.IsFreeNonSlaveColonist))}, usable origin {origin}");
+            }
+
+            bool player = TileFinder.TryFindRandomPlayerTile(out PlanetTile playerTile, false, null, true);
+            write($"TryFindRandomPlayerTile: {player}, tile {playerTile}, exists {LandPlotTravel.TileExists(playerTile)}");
+            bool site = TileFinder.TryFindNewSiteTile(out PlanetTile siteTile, 2, 10, exitOnFirstTileFound: true);
+            write($"TryFindNewSiteTile(2, 10): {site}, tile {siteTile}, exists {LandPlotTravel.TileExists(siteTile)}");
+            write($"RandomEnemyFaction: {Find.FactionManager.RandomEnemyFaction()?.Name ?? "none"}");
+            write($"QuestGen_Get.GetMap: {QuestGen_Get.GetMap()}");
+            foreach (var def in DefDatabase<QuestScriptDef>.AllDefs.Where(def => def.defName.Contains("AncientComplex")))
+                write($"{def.defName} ({def.root?.GetType().Name}) CanRun at 1000 points: {def.CanRun(1000f, Find.CurrentMap)}");
         }
 
         private static MethodInfo RequireMethod(Type type, string name, params Type[] parameters) =>
@@ -169,20 +216,9 @@ namespace Settlement_Services.Services.Land
             if (TryGetPlotOrigin(Find.CurrentMap, world, maps, canBeSpace, layer, out plot, out tile))
                 return true;
 
-            Map loneMap = null;
-            foreach (var candidate in world.pocketMaps.OfType<SettlementLandMapParent>())
-            {
-                Map candidateMap = candidate.Map;
-                if (!TryGetPlotOrigin(candidateMap, world, maps, canBeSpace, layer, out var candidatePlot, out var candidateTile))
-                    continue;
-                if (loneMap != null) return false;
-                loneMap = candidateMap;
-                plot = candidatePlot;
-                tile = candidateTile;
-            }
-            return loneMap != null
+            return TryChoosePlot(null, canBeSpace, layer, out plot, out tile)
                 && !PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_FreeColonists_NoSuspended
-                    .Any(pawn => pawn.MapHeld != loneMap);
+                    .Any(pawn => !SettlementLandMapParent.IsPlot(pawn.MapHeld));
         }
 
         private static bool TryGetPlotOrigin(Map map, World world, List<Map> maps, bool canBeSpace, PlanetLayer layer,
@@ -200,6 +236,70 @@ namespace Settlement_Services.Services.Land
                 tile = plot.Contract?.hostTile ?? PlanetTile.Invalid;
             return LandPlotTravel.TileExists(tile) && (layer == null || tile.Layer == layer)
                 && (canBeSpace || !tile.LayerDef.isSpace);
+        }
+
+        private static void RepairPlayerTile(ref bool __result, ref PlanetTile tile, Predicate<PlanetTile> validator,
+            bool canBeSpace, PlanetLayer layer)
+        {
+            if (!__result || LandPlotTravel.TileExists(tile)) return;
+            if (TryChoosePlot(validator, canBeSpace, layer, out _, out PlanetTile plotTile))
+                tile = plotTile;
+            else
+            {
+                __result = false;
+                tile = PlanetTile.Invalid;
+            }
+        }
+
+        private static bool TryChoosePlot(Predicate<PlanetTile> validator, bool canBeSpace, PlanetLayer layer,
+            out SettlementLandMapParent chosen, out PlanetTile tile)
+        {
+            chosen = null;
+            tile = PlanetTile.Invalid;
+            var world = Find.World;
+            var maps = Find.Maps;
+            if (world?.grid == null || maps == null || world.pocketMaps.NullOrEmpty()) return false;
+
+            Map current = Find.CurrentMap;
+            int bestScore = -1;
+            foreach (var parent in world.pocketMaps.OfType<SettlementLandMapParent>())
+            {
+                Map map = parent.Map;
+                if (map == null || !TryGetPlotOrigin(map, world, maps, canBeSpace, layer, out _, out PlanetTile origin)
+                    || (validator != null && !validator(origin)))
+                    continue;
+
+                int score = (map == current ? 1_000_000 : 0)
+                    + SettlementLandMapParent.LivingPawns(map).Count(pawn => pawn.IsFreeNonSlaveColonist);
+                if (score < bestScore || (score == bestScore && parent.plotId > chosen.plotId)) continue;
+                bestScore = score;
+                chosen = parent;
+                tile = origin;
+            }
+            return chosen != null;
+        }
+
+        private static bool NoPlayerHome() => !Find.Maps.Any(map => map.IsPlayerHome);
+
+        private static void UsePlotMap(ref bool __result, ref Map map, QuestNode_GetMap __instance, Slate slate)
+        {
+            if (__result || !NoPlayerHome() || __instance.mustBeInfestable.GetValue(slate)) return;
+            if (!TryChoosePlot(null, __instance.canBeSpace.GetValue(slate), null, out var plot, out PlanetTile tile)) return;
+
+            var allowed = __instance.layerWhitelist.GetValue(slate);
+            var blocked = __instance.layerBlacklist.GetValue(slate);
+            if ((!allowed.NullOrEmpty() && !allowed.Contains(tile.LayerDef))
+                || (!blocked.NullOrEmpty() && blocked.Contains(tile.LayerDef)))
+                return;
+
+            map = plot.Map;
+            __result = true;
+        }
+
+        private static void UsePlotMapForQuest(ref Map __result, bool mustBeInfestable, bool canBeSpace)
+        {
+            if (__result != null || mustBeInfestable || !NoPlayerHome()) return;
+            if (TryChoosePlot(null, canBeSpace, null, out var plot, out _)) __result = plot.Map;
         }
 
         private static void DescribePlotOrigin(bool __result, PlanetTile nearTile, SettlementLandMapParent __state,

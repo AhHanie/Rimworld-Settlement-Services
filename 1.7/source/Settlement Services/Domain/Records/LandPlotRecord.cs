@@ -30,8 +30,7 @@ namespace Settlement_Services.Domain.Records
         internal bool Due(long now) => relinquished || (rented && now >= graceThrough);
         internal bool RecoveryOnly(long now) => hostLost || (rented && now >= paidThrough);
         internal Map Map => parent?.Map;
-        internal bool ValidFloorCount => floorCount >= 1 && floorCount <= ProjectZAdapter.MaxFloors
-            && (!bunkerInterior || floorCount == 1);
+        internal bool ValidFloorCount => floorCount >= 1 && floorCount <= ProjectZAdapter.MaxFloors;
 
         public void ExposeData()
         {

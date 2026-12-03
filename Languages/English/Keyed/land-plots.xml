@@ -121,5 +121,8 @@
   <SettlementServices.Land.ProjectZUpdate>This outdoor plot has one level. Update IsoRim Project Z to buy or rent plots with upper levels.</SettlementServices.Land.ProjectZUpdate>
   <SettlementServices.Land.ProjectZPlotSupportRequired>This offer includes one level. Upper levels require a build of IsoRimZ with settlement plot support.</SettlementServices.Land.ProjectZPlotSupportRequired>
   <SettlementServices.Land.ProjectZRequired>Install a compatible release of IsoRim Project Z to generate this plot with the levels in its contract.</SettlementServices.Land.ProjectZRequired>
+  <SettlementServices.Land.Levels>Levels (including ground): {0}</SettlementServices.Land.Levels>
+  <SettlementServices.Land.FloorChoiceTip>Choose how many levels this plot has. The count is fixed once you buy or rent, and it does not change the price. Upper levels start as open air. Build floors, supports, and stairs to use them.</SettlementServices.Land.FloorChoiceTip>
+  <SettlementServices.Land.BunkerFloorNote>The sealed bunker is the ground level. Upper levels start as open air above it.</SettlementServices.Land.BunkerFloorNote>
   <SettlementServices.Land.PlotFootprint>Keep construction and designations within the purchased footprint on each level.</SettlementServices.Land.PlotFootprint>
 </LanguageData>

@@ -115,7 +115,7 @@ namespace Settlement_Services.Framework.Compat.IsoRimProjectZ
             request = default;
             if (parent is not SettlementLandMapParent plot || plot.PendingFloorPlan is not { } pending
                 || generator == null || plot.mapGenerator != generator || pending.Generator != generator
-                || generator != LandPlotService.GeneratorFor(false)
+                || !SettlementLandMapParent.IsPlotGenerator(generator)
                 || pending.FloorCount < 2 || pending.FloorCount > MaxFloors) return false;
             request = pending;
             return true;
@@ -135,12 +135,15 @@ namespace Settlement_Services.Framework.Compat.IsoRimProjectZ
             (type.GetMethod(name, BindingFlags.Public | BindingFlags.Static, parameters)
                 ?? throw new MissingMethodException(type.FullName, name)).CreateDelegate<T>();
 
-        internal static int OfferFloorCount(bool bunker)
+        internal static int DefaultFloorCount()
         {
-            if (bunker || !GenerationReady) return 1;
+            if (!GenerationReady) return 1;
             int count = worldFloors();
             return count >= 1 && count <= MaxFloors ? count : 1;
         }
+
+        internal static bool ValidFloorChoice(int count) =>
+            count == 1 || (GenerationReady && count > 1 && count <= MaxFloors);
 
         internal static int FloorCount(Map map) => geometry?.FloorCount(map) ?? 1;
 
