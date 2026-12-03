@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
+using Settlement_Services.Framework.Compat.IsoRimProjectZ;
 using Settlement_Services.Services.Land;
 using Verse;
 
@@ -22,11 +23,11 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
             private readonly List<Drop> drops = new();
             private readonly List<Parcel> moved = new();
 
-            internal VehiclePlotPacking(Map map, List<Pawn> party,
+            internal VehiclePlotPacking(Map map, CellRect purchased, List<Pawn> party,
                 List<TransferableOneWay> transferables, HashSet<IntVec3> vehicleCells)
             {
                 this.map = map;
-                purchased = SettlementLandMapParent.PurchasedArea(map);
+                this.purchased = purchased;
                 this.transferables = transferables;
                 this.vehicleCells = vehicleCells;
                 carriers = party.Where(pawn => pawn.inventory?.innerContainer != null && !pawn.Dead)
@@ -73,9 +74,13 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                 return null;
             }
 
-            private IntVec3 FindDropCell(Thing thing, HashSet<IntVec3> reserved) => purchased.Cells
-                .Where(cell => !reserved.Contains(cell) && ClearDropCell(thing, cell))
-                .OrderBy(cell => cell.DistanceToSquared(thing.PositionHeld)).FirstOrDefault(IntVec3.Invalid);
+            private IntVec3 FindDropCell(Thing thing, HashSet<IntVec3> reserved)
+            {
+                IntVec3 origin = ProjectZAdapter.GroundCellOf(thing.PositionHeld, map);
+                if (!origin.IsValid) origin = purchased.CenterCell;
+                return purchased.Cells.Where(cell => !reserved.Contains(cell) && ClearDropCell(thing, cell))
+                    .OrderBy(cell => cell.DistanceToSquared(origin)).FirstOrDefault(IntVec3.Invalid);
+            }
 
             private bool ClearDropCell(Thing thing, IntVec3 cell) =>
                 purchased.Contains(cell) && !vehicleCells.Contains(cell) && cell.Standable(map) && !cell.Fogged(map) && cell.GetItemCount(map) == 0
@@ -142,8 +147,8 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                 if (count == thing.stackCount)
                 {
                     parcel.Piece = thing;
-                    thing.holdingOwner?.Remove(thing);
-                    thing.DeSpawnOrDeselect();
+                    if (thing.Spawned) thing.DeSpawnOrDeselect();
+                    else thing.holdingOwner?.Remove(thing);
                 }
                 else parcel.Piece = thing.SplitOff(count);
                 return parcel;
@@ -169,7 +174,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
 
             private sealed class Parcel(Thing original, int count)
             {
-                private readonly ThingOwner origin = original.holdingOwner;
+                private readonly ThingOwner origin = original.Spawned ? null : original.holdingOwner;
                 private readonly IntVec3 cell = original.PositionHeld;
                 private readonly int previousCount = original.stackCount;
                 internal Thing Original { get; } = original;
@@ -185,9 +190,9 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                     if (Piece == null) return;
                     if (Piece == Original && ((origin != null && Piece.holdingOwner == origin && origin.Contains(Piece))
                         || (origin == null && Piece.Map == map && Piece.Position == cell))) return;
-                    Piece.holdingOwner?.Remove(Piece);
+                    if (Piece.Spawned) Piece.DeSpawnOrDeselect();
+                    else Piece.holdingOwner?.Remove(Piece);
                     if (Crate != null && !Crate.Destroyed) Crate.Destroy(DestroyMode.Vanish);
-                    Piece.DeSpawnOrDeselect();
                     if (Piece != Original && !Original.Destroyed && Original.stackCount + Piece.stackCount == previousCount)
                     {
                         Original.stackCount = previousCount;

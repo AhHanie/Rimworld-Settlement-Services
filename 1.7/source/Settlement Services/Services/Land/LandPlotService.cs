@@ -4,6 +4,7 @@ using RimWorld;
 using RimWorld.Planet;
 using Settlement_Services.Domain;
 using Settlement_Services.Domain.Records;
+using Settlement_Services.Framework.Compat.IsoRimProjectZ;
 using Settlement_Services.Framework.Compatibility;
 using Settlement_Services.Framework.Defs;
 using Settlement_Services.Framework.Registry;
@@ -107,12 +108,13 @@ namespace Settlement_Services.Services.Land
         }
 
         internal static string Confirm(Settlement settlement, Caravan caravan, LandPlotRecord expected,
-            long expectedDeadline, int width, int length, bool bunkerInterior, bool rent, int days, int expectedPrice)
+            long expectedDeadline, int width, int length, int floorCount, bool bunkerInterior, bool rent, int days, int expectedPrice)
         {
             string blocked = TransactionBlock(settlement, caravan, expected, bunkerInterior);
             if (blocked != null) return blocked;
-            if (expected != null && (expected.paidThrough != expectedDeadline || expected.width != width || expected.length != length
-                || expected.bunkerInterior != bunkerInterior || !rent))
+            if ((expected?.floorCount ?? ProjectZAdapter.OfferFloorCount(bunkerInterior)) != floorCount
+                || (expected != null && (expected.paidThrough != expectedDeadline || expected.width != width || expected.length != length
+                    || expected.bunkerInterior != bunkerInterior || !rent)))
                 return Key + "Changed";
             int price;
             if (rent)
@@ -136,7 +138,7 @@ namespace Settlement_Services.Services.Land
                 if (!escrow.Stage(price)) return Key + "PaymentFailed";
                 try
                 {
-                    if (expected == null) added = domain.AddLandPlot(settlement, width, length, bunkerInterior, rent, paid);
+                    if (expected == null) added = domain.AddLandPlot(settlement, width, length, floorCount, bunkerInterior, rent, paid);
                     else domain.SetLandPlotTerm(expected, paid);
                     escrow.Commit();
                 }

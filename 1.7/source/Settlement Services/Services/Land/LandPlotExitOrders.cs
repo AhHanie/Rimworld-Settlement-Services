@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using RimWorld;
+using Settlement_Services.Framework.Compat.IsoRimProjectZ;
 using UnityEngine;
 using Verse;
 using Verse.AI;
@@ -57,7 +58,7 @@ namespace Settlement_Services.Services.Land
         {
             passage = default;
             if (!Ready || SettlementLandMapParent.For(map) is not { } parent
-                || !parent.TryGetLayout(map, out LandPlotLayout layout) || !layout.HasPassage) return false;
+                || !parent.TryGetArrivalLayout(map, out LandPlotLayout layout) || !layout.HasPassage) return false;
             passage = layout.Passage;
             return true;
         }
@@ -121,7 +122,8 @@ namespace Settlement_Services.Services.Land
 
         public override void MapComponentDraw()
         {
-            if (!LandPlotExitOrders.TryGetPassage(map, out CellRect passage) || Find.ScreenshotModeHandler.Active) return;
+            if (ProjectZAdapter.ViewedFloor != 0 || Find.ScreenshotModeHandler.Active
+                || !LandPlotExitOrders.TryGetPassage(map, out CellRect passage)) return;
             if (material == null)
             {
                 material = SolidColorMaterials.NewSolidColorMaterial(new Color(0.35f, 1f, 0.35f, 0.22f), ShaderDatabase.SolidColor);

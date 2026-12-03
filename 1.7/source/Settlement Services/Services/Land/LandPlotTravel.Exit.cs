@@ -91,9 +91,12 @@ namespace Settlement_Services.Services.Land
                         {
                             Restore(() =>
                             {
-                                GenSpawn.Spawn(pawn, target, map, rotation);
-                                if (pawn.drafter != null) pawn.drafter.Drafted = true;
-                                pawn.inventory.UnloadEverything = wasUnloading;
+                                RestoreMapPawn(pawn, target, rotation, map);
+                                if (pawn.MapHeld == map)
+                                {
+                                    if (pawn.drafter != null) pawn.drafter.Drafted = true;
+                                    pawn.inventory.UnloadEverything = wasUnloading;
+                                }
                             });
                         }
                         if (carried != null && carried.holdingOwner != carryContainer)

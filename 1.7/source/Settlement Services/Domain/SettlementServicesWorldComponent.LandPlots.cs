@@ -42,13 +42,14 @@ namespace Settlement_Services.Domain
             Scribe_Collections.Look(ref landPlots, "landPlots", LookMode.Deep);
         }
 
-        internal LandPlotRecord AddLandPlot(Settlement host, int width, int length, bool bunkerInterior, bool rented, long paidThrough)
+        internal LandPlotRecord AddLandPlot(Settlement host, int width, int length, int floorCount, bool bunkerInterior, bool rented, long paidThrough)
         {
             if (nextLandPlotId <= 0 || nextLandPlotId == int.MaxValue) throw new OverflowException("Land plot ID exhausted");
             var plot = new LandPlotRecord
             {
                 id = nextLandPlotId++, hostId = host.ID, hostLabel = host.LabelCap, hostTile = host.Tile,
-                width = width, length = length, bunkerInterior = bunkerInterior, rented = rented, createdTick = LandPlotPolicy.Now,
+                width = width, length = length, floorCount = floorCount, bunkerInterior = bunkerInterior,
+                rented = rented, createdTick = LandPlotPolicy.Now,
                 paidThrough = paidThrough, graceThrough = rented ? LandPlotPolicy.GraceThrough(paidThrough) : 0,
                 warned = rented && paidThrough - LandPlotPolicy.Now <= GenDate.TicksPerDay
             };
@@ -124,13 +125,14 @@ namespace Settlement_Services.Domain
                 bool validMap = linked && parentsById[plot.id].Count() == 1
                     && registered.Contains(plot.parent) && plot.parent.MatchesPlotMap(plot, plot.Map);
                 if (validMap) plot.generated = true;
-                if (plot.id <= 0 || plot.hostId < 0 || !LandPlotPolicy.ValidDimensions(plot.width, plot.length)
+                if (plot.id <= 0 || plot.hostId < 0 || !LandPlotPolicy.ValidDimensions(plot.width, plot.length) || !plot.ValidFloorCount
                     || byId[plot.id].Count() != 1 || byHost[plot.hostId].Count() != 1
                     || (plot.rented && (plot.paidThrough <= 0 || plot.graceThrough <= plot.paidThrough))
                     || ((plot.parent != null || plot.generated || parentsById.Contains(plot.id)) && !validMap))
                 {
                     plot.recoveryError = true;
-                    SupportLog.Error($"Land contract {plot.id}, host {plot.hostId}, parent {plot.parent?.ID}, map {plot.Map?.uniqueID} requires recovery.");
+                    SupportLog.Error($"Land contract {plot.id}, host {plot.hostId}, parent {plot.parent?.ID}, map {plot.Map?.uniqueID} "
+                        + $"requires recovery. Contract: {plot.width}x{plot.length}, {plot.floorCount} floor(s).");
                 }
 
                 landPlotsByHost.TryAdd(plot.hostId, plot);

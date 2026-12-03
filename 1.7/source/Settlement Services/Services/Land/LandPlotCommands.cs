@@ -25,7 +25,7 @@ namespace Settlement_Services.Services.Land
                 action = () =>
                 {
                     Map map = ViewableMap(host);
-                    if (map != null) CameraJumper.TryJump(SettlementLandMapParent.ArrivalCenter(map), map);
+                    if (SettlementLandMapParent.GroundTarget(map) is { IsValid: true } cell) CameraJumper.TryJump(cell, map);
                 }
             };
 

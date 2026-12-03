@@ -116,4 +116,10 @@
   <SettlementServices.Land.ExitNoPath>No reachable, unreserved exit cell is available.</SettlementServices.Land.ExitNoPath>
   <SettlementServices.Land.ExitCarryBlocked>This colonist must put down what they are carrying before leaving.</SettlementServices.Land.ExitCarryBlocked>
   <SettlementServices.Land.ExitFailed>The colonist could not join or form a caravan.</SettlementServices.Land.ExitFailed>
+  <SettlementServices.Land.FloorCount>Available levels (including ground): {0}</SettlementServices.Land.FloorCount>
+  <SettlementServices.Land.FloorCountTip>Upper levels start as open air. Build floors, supports, and stairs to use them.</SettlementServices.Land.FloorCountTip>
+  <SettlementServices.Land.ProjectZUpdate>This outdoor plot has one level. Update IsoRim Project Z to buy or rent plots with upper levels.</SettlementServices.Land.ProjectZUpdate>
+  <SettlementServices.Land.ProjectZPlotSupportRequired>This offer includes one level. Upper levels require a build of IsoRimZ with settlement plot support.</SettlementServices.Land.ProjectZPlotSupportRequired>
+  <SettlementServices.Land.ProjectZRequired>Install a compatible release of IsoRim Project Z to generate this plot with the levels in its contract.</SettlementServices.Land.ProjectZRequired>
+  <SettlementServices.Land.PlotFootprint>Keep construction and designations within the purchased footprint on each level.</SettlementServices.Land.PlotFootprint>
 </LanguageData>

@@ -19,6 +19,8 @@ namespace Settlement_Services.Services.Land
         internal CellRect Passage => new(Center.x - 1, length, PassageSize, PassageSize);
         internal CellRect Opening => new(Center.x - 1, length - 1, PassageSize, 1);
         internal IntVec3 MapSize => new(width, 1, length + (HasPassage ? PassageSize : 0));
+        internal CellRect Ground => new(0, 0, width, MapSize.z);
+        internal CellRect Arrival => CellRect.CenteredOn(Center, 1);
 
         internal bool Reserved(IntVec3 cell) => HasPassage && (Band.Contains(cell) || Opening.Contains(cell));
 

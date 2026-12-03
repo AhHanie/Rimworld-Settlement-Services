@@ -114,20 +114,20 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                 .Where(pawn => pawn is { Dead: false, Destroyed: false } && pawn.MapHeld == map);
         }
 
-        public HashSet<IntVec3> ClaimedCells(Map map)
+        public HashSet<IntVec3> ClaimedCells(Map map, CellRect ground)
         {
             var vehicles = PlotVehicles(map).Where(pawn => pawn.Spawned).ToList();
             if (vehicles.Count == 0) return new HashSet<IntVec3>();
             try
             {
                 if (claimed != null && positionManager.Invoke(null, new object[] { map }) is { } manager)
-                    return map.AllCells.Where(cell => (bool)claimed.Invoke(manager, new object[] { cell })).ToHashSet();
+                    return ground.Cells.Where(cell => (bool)claimed.Invoke(manager, new object[] { cell })).ToHashSet();
             }
             catch (Exception ex)
             {
                 Report("reading claimed plot cells", ex);
             }
-            return vehicles.SelectMany(pawn => pawn.OccupiedRect().Cells).ToHashSet();
+            return vehicles.SelectMany(pawn => pawn.OccupiedRect().Cells).Where(ground.Contains).ToHashSet();
         }
 
         private IEnumerable<Pawn> MapClaimants(Map map)

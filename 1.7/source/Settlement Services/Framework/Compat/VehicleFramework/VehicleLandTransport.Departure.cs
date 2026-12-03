@@ -64,6 +64,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                 return PackingUnavailable;
             if (parent.transfers != 0) return Key + "TransferBusy";
             Map map = parent.Map;
+            if (!parent.TryGetArrivalLayout(map, out var layout)) return Key + "RecordError";
             try
             {
                 object current = formation.GetValue(null);
@@ -100,7 +101,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                 }
 
                 if (!checkFormation()) return null; // Framework already displayed the validation message.
-                var packing = new VehiclePlotPacking(map, party, dialog.transferables, ClaimedCells(map));
+                var packing = new VehiclePlotPacking(map, layout.Purchased, party, dialog.transferables, ClaimedCells(map, layout.Ground));
                 blocked = packing.Plan();
                 if (blocked != null) return blocked;
                 blocked = MoveToWorld(parent, party, vehicles, tile, seats, packing, out Caravan formed);
@@ -251,13 +252,13 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                     formed = exitCaravan(direct, Faction.OfPlayer, tile, tile, PlanetTile.Invalid, false);
                 }
                 finally { pendingExit = null; }
-                if (!RestoreCarried(carried)) throw new InvalidOperationException("Could not restore the carry tracker.");
                 Caravan result = formed;
                 if (result == null || result != capture.Caravan || !result.Spawned || result.Destroyed || result.Tile != tile
                     || !result.pawns.InnerListForReading.ToHashSet().SetEquals(direct) || direct.Any(pawn => pawn.Spawned
-                        || pawn.holdingOwner != result.pawns || !Find.WorldPawns.Contains(pawn))
-                    || !expected.All(item => item.Preserved) || packing?.Verify() == false)
+                        || pawn.holdingOwner != result.pawns || !Find.WorldPawns.Contains(pawn)) || packing?.Verify() == false)
                     throw new InvalidOperationException("Departing vehicle caravan custody could not be verified.");
+                if (!RestoreCarried(carried) || !expected.All(item => item.Preserved))
+                    throw new InvalidOperationException("Could not verify cargo and carry trackers after departure.");
 
                 committed = true;
                 TryRecache(formed);
@@ -278,9 +279,11 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                 {
                     if (!committed)
                     {
-                        RestoreCarried(carried, map);
+                        // A carried pawn must be in its original unit before restoring the party.
+                        RestoreCarried(carried.Where(item => item.Thing is Pawn), map);
                         packing?.Rollback();
-                        RestoreMapParty(map, state, seats, capture.Caravan);
+                        try { RestoreMapParty(map, state, seats, capture.Caravan); }
+                        finally { RestoreCarried(carried.Where(item => item.Thing is not Pawn), map); }
                         TryRecover(() => RefreshVehicleCargo(vehicles), $"cargo caches on plot {parent.plotId}");
                         formed = null;
                     }
@@ -302,7 +305,28 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                 foreach (SeatChange seat in seats.Where(seat => seat.Pawn.holdingOwner == seat.Owner))
                     TryRecover(() => removePassenger.Invoke(seat.Vehicle, new object[] { seat.Pawn }), seat.Pawn.ThingID);
                 foreach (PawnState original in states.Where(state => state.Spawned).Concat(states.Where(state => !state.Spawned)))
-                    TryRecover(() => RestoreMapMember(map, original, caravan), original.Pawn.ThingID);
+                    TryRecover(() =>
+                    {
+                        try { RestoreMapMember(map, original, caravan); }
+                        catch
+                        {
+                            Pawn pawn = original.Pawn;
+                            if (pawn.MapHeld != map)
+                            {
+                                LandPlotTravel.HoldForRecovery(map, pawn);
+                                if (!pawn.Spawned && !pawn.Destroyed && !pawn.Dead && pawn.holdingOwner == null)
+                                {
+                                    if (caravan is { Spawned: true, Destroyed: false })
+                                        caravan.pawns.TryAdd(pawn, canMergeWithExistingStacks: false);
+                                    if (!Find.WorldPawns.Contains(pawn))
+                                        TargetCustodyService.ParkPawnInWorld(pawn);
+                                    if (!Find.WorldPawns.Contains(pawn))
+                                        throw new InvalidOperationException($"Could not secure {pawn.ThingID} after vehicle plot rollback.");
+                                }
+                            }
+                            throw;
+                        }
+                    }, original.Pawn.ThingID);
             }
             if (caravan is { Destroyed: false })
             {
@@ -322,9 +346,13 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
             }
             if (original.Spawned && !pawn.Spawned)
             {
-                if (Find.WorldPawns.Contains(pawn)) Find.WorldPawns.RemovePawn(pawn);
-                GenSpawn.Spawn(pawn, original.Cell, map, original.Rotation);
-                original.RestoreAppearance(this);
+                if (IsVehicle(pawn))
+                {
+                    if (Find.WorldPawns.Contains(pawn)) Find.WorldPawns.RemovePawn(pawn);
+                    GenSpawn.Spawn(pawn, original.Cell, map, original.Rotation);
+                }
+                else LandPlotTravel.RestoreMapPawn(pawn, original.Cell, original.Rotation, map);
+                if (pawn.MapHeld == map) original.RestoreAppearance(this);
             }
             else if (!original.Spawned && pawn.holdingOwner != original.Holder && original.Holder != null)
             {
@@ -339,19 +367,23 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
             }
             if (pawn.MapHeld != map || pawn.holdingOwner != original.Holder || pawn.Spawned != original.Spawned)
             {
-                if (!pawn.Spawned && !pawn.Destroyed && pawn.holdingOwner == null)
-                    GenSpawn.Spawn(pawn, original.Cell, map, original.Rotation);
+                if (!IsVehicle(pawn) && !original.Spawned && pawn.holdingOwner == null)
+                    LandPlotTravel.RestoreMapPawn(pawn, original.Cell, original.Rotation, map);
                 throw new InvalidOperationException($"Rollback could not restore holder {original.Holder?.Owner} at {original.Cell}.");
             }
         }
 
-        private static bool RestoreCarried(List<CarriedThing> carried, Map fallback = null)
+        private static bool RestoreCarried(IEnumerable<CarriedThing> carried, Map fallback = null)
         {
             bool restored = true;
             foreach (var (thing, origin, cell) in carried)
             {
                 if (origin.Contains(thing) && thing.holdingOwner == origin) continue;
-                TryRecover(() => origin.TryAddOrTransfer(thing, canMergeWithExistingStacks: false), thing.ThingID);
+                TryRecover(() =>
+                {
+                    if (thing.Spawned) thing.DeSpawnOrDeselect();
+                    origin.TryAddOrTransfer(thing, canMergeWithExistingStacks: false);
+                }, thing.ThingID);
                 if (origin.Contains(thing) && thing.holdingOwner == origin) continue;
                 restored = false;
                 if (fallback == null || thing.Destroyed || thing.Spawned) continue;
@@ -360,11 +392,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                     thing.holdingOwner?.Remove(thing);
                     if (thing is Pawn pawn)
                     {
-                        if (Find.WorldPawns.Contains(pawn)) Find.WorldPawns.RemovePawn(pawn);
-                        IntVec3 nearby = fallback.AllCells.Where(pos => pos.Standable(fallback)
-                                && pos.GetFirstPawn(fallback) == null && !pos.Fogged(fallback))
-                            .MinBy(pos => pos.DistanceToSquared(cell));
-                        GenSpawn.Spawn(pawn, nearby, fallback);
+                        LandPlotTravel.RestoreMapPawn(pawn, cell, pawn.Rotation, fallback);
                     }
                     else GenPlace.TryPlaceThing(thing, cell, fallback, ThingPlaceMode.Near);
                 }, thing.ThingID);

@@ -14,7 +14,7 @@ namespace Settlement_Services.Services.Land
             var parent = SettlementLandMapParent.For(map);
             if (!parent.TryGetLayout(map, out LandPlotLayout layout))
                 throw new InvalidOperationException("Invalid bunker plot layout.");
-            CellRect arrival = SettlementLandMapParent.ArrivalArea(map);
+            CellRect arrival = layout.Arrival;
             TerrainDef stone = ThingDefOf.Granite.building.leaveTerrain;
             CellRect interior = layout.Purchased.ContractedBy(1);
             foreach (IntVec3 cell in layout.Purchased)

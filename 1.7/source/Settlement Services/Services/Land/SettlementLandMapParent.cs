@@ -4,6 +4,7 @@ using RimWorld;
 using RimWorld.Planet;
 using Settlement_Services.Domain;
 using Settlement_Services.Domain.Records;
+using Settlement_Services.Framework.Compat.IsoRimProjectZ;
 using Verse;
 
 namespace Settlement_Services.Services.Land
@@ -17,6 +18,7 @@ namespace Settlement_Services.Services.Land
         internal bool terrainGenerated;
         internal LandPlotLayoutVersion layoutVersion;
         internal PlanetTile departureTile = PlanetTile.Invalid;
+        internal ProjectZAdapter.FloorPlan? PendingFloorPlan { get; set; }
         private bool occupancyDirty = true;
         private bool occupied;
         private int nextOccupancyCheck;
@@ -29,24 +31,39 @@ namespace Settlement_Services.Services.Land
 
         internal bool MatchesPlot(LandPlotRecord plot) => plotId == plot.id && (hostId < 0 || hostId == plot.hostId);
 
-        internal bool MatchesPlotMap(LandPlotRecord plot, Map map) => MatchesPlot(plot)
+        internal bool MatchesPlotMap(LandPlotRecord plot, Map map) => MatchesPlot(plot) && plot.ValidFloorCount
             && TryGetLayout(map, out LandPlotLayout layout)
             && map.generatorDef == LandPlotService.GeneratorFor(plot.bunkerInterior)
-            && layout.Purchased.Width == plot.width && layout.Purchased.Height == plot.length;
+            && layout.Purchased.Width == plot.width && layout.Purchased.Height == plot.length
+            && ProjectZAdapter.MatchesFinalBounds(map, layout.Ground, plot.floorCount);
 
         internal bool TryGetLayout(Map map, out LandPlotLayout layout)
         {
             layout = default;
             return map is { Disposed: false, IsPocketMap: true } && map.Parent == this
                 && map.generatorDef == mapGenerator && IsPlotGenerator(mapGenerator)
-                && LandPlotLayout.TryGet(layoutVersion, map.Size, out layout);
+                && ProjectZAdapter.TryGetGround(map, out CellRect ground)
+                && LandPlotLayout.TryGet(layoutVersion, new IntVec3(ground.Width, map.Size.y, ground.Height), out layout);
         }
 
         internal static bool IsPlotGenerator(MapGeneratorDef generator) => generator != null
             && (generator == LandPlotService.GeneratorFor(false) || generator == LandPlotService.GeneratorFor(true));
 
-        internal static CellRect PurchasedArea(Map map) => For(map) is { } parent && parent.TryGetLayout(map, out var layout)
-            ? layout.Purchased : CellRect.WholeMap(map);
+        internal bool TryGetArrivalLayout(Map map, out LandPlotLayout layout)
+        {
+            if (!TryGetLayout(map, out layout)) return false;
+            return CanVerifyGround && ProjectZAdapter.MatchesFinalBounds(map, layout.Ground, ProjectZAdapter.FloorCount(map));
+        }
+
+        private bool CanVerifyGround => ProjectZAdapter.GeometryReady || Contract?.floorCount is not > 1;
+
+        internal static IntVec3 GroundTarget(Map map)
+        {
+            if (map is not { Disposed: false, IsPocketMap: true } || For(map) is not { CanVerifyGround: true } parent
+                || !ProjectZAdapter.TryGetGround(map, out CellRect ground)
+                || !ProjectZAdapter.MatchesFinalBounds(map, ground, ProjectZAdapter.FloorCount(map))) return IntVec3.Invalid;
+            return parent.TryGetLayout(map, out var layout) ? layout.Center : ground.CenterCell;
+        }
 
         internal static bool Frozen(Map map)
         {
@@ -102,9 +119,6 @@ namespace Settlement_Services.Services.Land
                     .SelectMany(vehicle => LandPlotParties.Optional.Occupants(vehicle).Prepend(vehicle))).Distinct()
                 .Where(pawn => pawn is { Dead: false, Destroyed: false });
         }
-
-        internal static IntVec3 ArrivalCenter(Map map) => PurchasedArea(map).CenterCell;
-        internal static CellRect ArrivalArea(Map map) => CellRect.CenteredOn(ArrivalCenter(map), 1);
 
         public override bool ShouldRemoveMapNow(out bool alsoRemoveWorldObject)
         {

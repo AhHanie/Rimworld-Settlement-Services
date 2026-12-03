@@ -33,7 +33,7 @@ namespace Settlement_Services.Services.Land
 
         private static string SalePlotBlock(LandPlotRecord plot, Map map)
         {
-            if (plot.recoveryError) return Key + "RecordError";
+            if (plot.recoveryError || !plot.ValidFloorCount) return Key + "RecordError";
             if (plot.rented || plot.hostLost || plot.relinquished) return Key + "Closed";
             var parent = plot.parent;
             bool ClaimsPlot(SettlementLandMapParent other) => other.plotId == plot.id || other.hostId == plot.hostId;
@@ -59,7 +59,7 @@ namespace Settlement_Services.Services.Land
             && Find.World.pocketMaps.Count(other => other == parent) == 1;
 
         internal static string ConfirmSale(Settlement settlement, Caravan caravan, LandPlotRecord plot,
-            int width, int length, bool bunkerInterior, SettlementLandMapParent parent, Map map, int expectedPrice)
+            int width, int length, int floorCount, bool bunkerInterior, SettlementLandMapParent parent, Map map, int expectedPrice)
         {
             if (plot == null) return Key + "Changed";
             if (!salesInProgress.Add(plot)) return SaleBlockedBusy;
@@ -73,7 +73,8 @@ namespace Settlement_Services.Services.Land
             {
                 string blocked = SaleContractBlock(settlement, caravan, plot, out domain);
                 if (blocked != null) return blocked;
-                if (plot.width != width || plot.length != length || plot.bunkerInterior != bunkerInterior || plot.parent != parent
+                if (plot.width != width || plot.length != length || plot.floorCount != floorCount
+                    || plot.bunkerInterior != bunkerInterior || plot.parent != parent
                     || plot.Map != map || plot.generated != (map != null)) return Key + "Changed";
                 return SalePlotBlock(plot, map);
             }
@@ -98,7 +99,7 @@ namespace Settlement_Services.Services.Land
                 {
                     int spawnedCount = map.spawnedThings.Count;
                     int listedCount = map.listerThings.AllThings.Count;
-                    Region arrivalRegion = map.regionGrid.GetRegionAt_NoRebuild_InvalidAllowed(SettlementLandMapParent.ArrivalCenter(map));
+                    Region arrivalRegion = map.regionGrid.GetRegionAt_NoRebuild_InvalidAllowed(SettlementLandMapParent.GroundTarget(map));
                     try
                     {
                         LandPlotTravel.TryRemoveMap(parent, ex => LogFailure("could not tear down the map", ex));

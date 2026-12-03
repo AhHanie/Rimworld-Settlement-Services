@@ -159,7 +159,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
                     var centers = CellRect.FromLimits(
                         passage.minX - offsets.Max(cell => cell.x), passage.minZ - offsets.Max(cell => cell.z),
                         passage.maxX - offsets.Min(cell => cell.x), passage.maxZ - offsets.Min(cell => cell.z));
-                    return centers.ClipInsideMap(map).Cells.Select(cell => (Cell: cell, Rotation: rot, Facing: facing));
+                    return centers.ClipInsideRect(layout.Ground).Cells.Select(cell => (Cell: cell, Rotation: rot, Facing: facing));
                 })
                 .OrderBy(candidate => candidate.Rotation.IsHorizontal)
                 .ThenBy(candidate => candidate.Cell.DistanceToSquared(click));
@@ -182,7 +182,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
             parent = SettlementLandMapParent.For(map);
             if (!exitOrderReady || !LandPlotExitOrders.Ready) return ExitUnavailable;
             if (parent is not { Destroyed: false } || map.Disposed || parent.Map != map
-                || !Find.World.pocketMaps.Contains(parent) || !parent.TryGetLayout(map, out layout) || !layout.HasPassage)
+                || !Find.World.pocketMaps.Contains(parent) || !parent.TryGetArrivalLayout(map, out layout) || !layout.HasPassage)
                 return ExitNoPath;
             if (parent.transfers != 0 || LandPlotPatches.IsPacking(map)) return Key + "TransferBusy";
             if (!IsVehicle(pawn) || !ValidMember(pawn) || !pawn.Spawned || pawn.Map != map
@@ -199,7 +199,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
         private bool ClearExitFootprint(Pawn pawn, LandPlotLayout layout, IntVec3 center, object rotation)
         {
             Map map = pawn.Map;
-            if (!center.InBounds(map) || !(bool)rotationValid.GetValue(rotation)) return false;
+            if (!layout.Ground.Contains(center) || !(bool)rotationValid.GetValue(rotation)) return false;
             CellRect passage = layout.Passage;
             CellRect purchased = layout.Purchased;
             bool overlapsPassage = false;

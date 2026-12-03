@@ -60,7 +60,7 @@ namespace Settlement_Services.Services.Land
             if (blocked == null) return false;
             LandPlotService.Reject(blocked);
             if (pawn.Spawned && pawn.jobs.curDriver == this)
-                EndJobWith(JobCondition.Incompletable);
+                pawn.jobs.EndCurrentJob(JobCondition.Incompletable, startNewJob: false);
             return true;
         }
     }

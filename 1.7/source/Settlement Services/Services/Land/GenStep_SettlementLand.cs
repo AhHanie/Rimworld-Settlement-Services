@@ -15,7 +15,7 @@ namespace Settlement_Services.Services.Land
             var parent = SettlementLandMapParent.For(map);
             if (!parent.TryGetLayout(map, out LandPlotLayout layout))
                 throw new InvalidOperationException("Invalid outdoor plot layout.");
-            CellRect arrival = SettlementLandMapParent.ArrivalArea(map);
+            CellRect arrival = layout.Arrival;
             int xRadius = Math.Max(2, layout.Purchased.Width / 5);
             int zRadius = Math.Max(2, layout.Purchased.Height / 5);
             CellRect clearing = CellRect.CenteredOn(layout.Center, 2 * xRadius + 1, 2 * zRadius + 1);

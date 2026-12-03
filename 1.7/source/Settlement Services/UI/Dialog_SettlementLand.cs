@@ -4,6 +4,7 @@ using RimWorld;
 using RimWorld.Planet;
 using Settlement_Services.Domain;
 using Settlement_Services.Domain.Records;
+using Settlement_Services.Framework.Compat.IsoRimProjectZ;
 using Settlement_Services.Services.Land;
 using UnityEngine;
 using Verse;
@@ -124,6 +125,11 @@ namespace Settlement_Services.UI
 
             listing.CheckboxLabeled((LandPlotService.Key + "BunkerOption").Translate(), ref bunkerInterior,
                 (LandPlotService.Key + "BunkerOptionTip").Translate());
+            int floorCount = ProjectZAdapter.OfferFloorCount(bunkerInterior);
+            if (ProjectZAdapter.GenerationReady)
+                listing.Label(FloorLine(floorCount), tooltip: (LandPlotService.Key + "FloorCountTip").Translate());
+            else if (ProjectZAdapter.Active && !bunkerInterior)
+                listing.Label((LandPlotService.Key + "ProjectZPlotSupportRequired").Translate());
             long silver = ShowSilver(listing, domain);
             int total;
             bool hasQuote;
@@ -149,7 +155,7 @@ namespace Settlement_Services.UI
             string blocked = LandPlotService.TransactionBlock(settlement, caravan, null, bunkerInterior);
             listing.Gap();
             if (Button(listing, buying ? "Buy" : "Rent", blocked ?? (silver < total ? LandPlotService.SilverShort : null), total.ToString("N0")))
-                ConfirmPayment(null, !buying, total);
+                ConfirmPayment(null, !buying, total, floorCount);
             if (blocked != null) listing.Label(blocked.Translate());
         }
 
@@ -158,6 +164,7 @@ namespace Settlement_Services.UI
             long now = LandPlotPolicy.Now;
             listing.Label((LandPlotService.Key + "Dimensions").Translate(plot.width, plot.length));
             listing.Label(LayoutLine(plot.bunkerInterior));
+            if (plot.floorCount > 1) listing.Label(FloorLine(plot.floorCount));
             string status = plot.recoveryError ? "RecordError" : LandPlotTravel.HeldForVehicles(plot) ? "VehicleRecoveryPending" : plot.Due(now) ? "Closed"
                 : plot.RecoveryOnly(now) ? "Recovery" : plot.rented ? "Rented" : "Owned";
             listing.Label((LandPlotService.Key + status).Translate());
@@ -210,7 +217,7 @@ namespace Settlement_Services.UI
                     LandPlotPolicy.LocalTime(LandPlotService.QuoteDeadline(plot, days), plot.hostTile)));
                 string renewal = LandPlotService.TransactionBlock(settlement, caravan, plot, plot.bunkerInterior);
                 if (Button(listing, "Renew", renewal ?? (silver < quote.Total ? LandPlotService.SilverShort : null), quote.Total.ToString("N0")))
-                    ConfirmPayment(plot, true, quote.Total);
+                    ConfirmPayment(plot, true, quote.Total, plot.floorCount);
                 if (renewal != null) listing.Label(renewal.Translate());
             }
 
@@ -232,7 +239,7 @@ namespace Settlement_Services.UI
             return silver;
         }
 
-        private void ConfirmPayment(LandPlotRecord plot, bool rent, int total)
+        private void ConfirmPayment(LandPlotRecord plot, bool rent, int total, int floorCount)
         {
             int selectedWidth = plot?.width ?? (rent ? rentalWidth : purchaseWidth);
             int selectedLength = plot?.length ?? (rent ? rentalLength : purchaseLength);
@@ -252,6 +259,7 @@ namespace Settlement_Services.UI
             else confirmation = (LandPlotService.Key + "BuyConfirmDimensions").Translate(
                 selectedWidth, selectedLength, total.ToString("N0"));
             if (plot == null) confirmation += "\n\n" + LayoutLine(selectedBunker);
+            if (ProjectZAdapter.GenerationReady || floorCount > 1) confirmation += "\n" + FloorLine(floorCount);
 
             bool submitted = false;
             Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirmation, () =>
@@ -259,7 +267,7 @@ namespace Settlement_Services.UI
                 if (submitted || !Find.WindowStack.IsOpen(this)) return;
                 submitted = true;
                 string error = LandPlotService.Confirm(settlement, caravan, plot, expectedDeadline, selectedWidth, selectedLength,
-                    selectedBunker, rent, selectedDays, total);
+                    floorCount, selectedBunker, rent, selectedDays, total);
                 if (error != null) LandPlotService.Reject(error);
                 else
                 {
@@ -273,6 +281,7 @@ namespace Settlement_Services.UI
         {
             int plotWidth = plot.width;
             int plotLength = plot.length;
+            int plotFloors = plot.floorCount;
             bool plotBunker = plot.bunkerInterior;
             SettlementLandMapParent parent = plot.parent;
             Map map = plot.Map;
@@ -285,7 +294,8 @@ namespace Settlement_Services.UI
             {
                 if (submitted || !Find.WindowStack.IsOpen(this)) return;
                 submitted = true;
-                string error = LandPlotService.ConfirmSale(settlement, caravan, plot, plotWidth, plotLength, plotBunker, parent, map, amount);
+                string error = LandPlotService.ConfirmSale(settlement, caravan, plot, plotWidth, plotLength, plotFloors,
+                    plotBunker, parent, map, amount);
                 if (error != null) LandPlotService.Reject(error);
                 else Messages.Message((LandPlotService.Key + "SaleCompleted").Translate(formattedAmount),
                     MessageTypeDefOf.TaskCompletion, historical: false);
@@ -294,6 +304,8 @@ namespace Settlement_Services.UI
 
         private static string LayoutLine(bool bunkerInterior) => (LandPlotService.Key + "Layout").Translate(
             (LandPlotService.Key + (bunkerInterior ? "LayoutBunker" : "LayoutOutdoor")).Translate());
+
+        private static TaggedString FloorLine(int count) => (LandPlotService.Key + "FloorCount").Translate(count);
 
         private static int StepSlider(Listing_Standard listing, string key, int value, int min, int max)
         {

@@ -5,6 +5,7 @@ using RimWorld;
 using RimWorld.Planet;
 using Settlement_Services.Domain;
 using Settlement_Services.Domain.Records;
+using Settlement_Services.Framework.Compat.IsoRimProjectZ;
 using Settlement_Services.Framework.Custody;
 using Verse;
 
@@ -77,6 +78,7 @@ namespace Settlement_Services.Services.Land
         {
             if (plot == null || SettlementServicesWorldComponent.Current?.LandPlotAtHost(plot.hostId) != plot)
                 return LandPlotService.Invalid;
+            if (!plot.ValidFloorCount && plot.Map == null) return LandPlotService.Key + "RecordError";
             if (plot.recoveryError && (plot.Map == null || plot.parent.Contract != plot))
                 return LandPlotService.Key + "RecordError";
             if (!plot.recoveryError && plot.Due(LandPlotPolicy.Now) && !HeldForVehicles(plot))
@@ -93,12 +95,14 @@ namespace Settlement_Services.Services.Land
             if (plot.Map == null)
             {
                 if (plot.generated || plot.parent != null) return LandPlotService.Key + "RecordError";
+                if (plot.floorCount > 1 && !ProjectZAdapter.GenerationReady)
+                    return LandPlotService.Key + "ProjectZRequired";
                 if (!LandPlotService.CanEnterNormally(plot, host, caravan))
                     return LandPlotService.Key + "EmptyRecovery";
                 if (Find.Maps.Count >= LandPlotPolicy.LoadedMapLimit) return LandPlotService.MapLimit;
                 return LandPlotService.GenerationBlock(plot.bunkerInterior);
             }
-            return null;
+            return plot.parent.TryGetArrivalLayout(plot.Map, out _) ? null : LandPlotService.Key + "RecordError";
         }
 
         internal static string Enter(LandPlotRecord plot, Caravan caravan)
@@ -126,6 +130,7 @@ namespace Settlement_Services.Services.Land
                 return LandPlotService.Invalid;
             if (parent.transfers != 0 || LandPlotPatches.IsPacking(parent.Map))
                 return LandPlotService.Key + "TransferBusy";
+            if (!parent.TryGetArrivalLayout(parent.Map, out _)) return LandPlotService.Key + "RecordError";
             blocked = ResolveOrphanVisit(parent, caravan, out PlanetTile tile);
             if (blocked != null) return blocked;
             return caravan.Tile == tile ? null : "SettlementServices.Error.CollectCaravanWrongTile";
@@ -137,16 +142,17 @@ namespace Settlement_Services.Services.Land
             if (blocked != null) return blocked;
             if (parent.transfers != 0 || LandPlotPatches.IsPacking(parent.Map))
                 return LandPlotService.Key + "TransferBusy";
+            Map map = parent.Map;
+            if (!parent.TryGetArrivalLayout(map, out var layout)) return LandPlotService.Key + "RecordError";
             if (LandPlotParties.For(caravan) is { } transport)
             {
                 string error = transport.Enter(parent, caravan);
-                if (error == null) CameraJumper.TryJump(SettlementLandMapParent.ArrivalCenter(parent.Map), parent.Map);
+                if (error == null) CameraJumper.TryJump(layout.Center, map);
                 return error;
             }
-            Map map = parent.Map;
             List<Pawn> party = caravan.PawnsListForReading.ToList();
-            var vehicleCells = LandPlotParties.Optional?.ClaimedCells(map);
-            CellRect purchased = SettlementLandMapParent.PurchasedArea(map);
+            var vehicleCells = LandPlotParties.Optional?.ClaimedCells(map, layout.Ground);
+            CellRect purchased = layout.Purchased;
             List<IntVec3> cells = purchased.Cells.Where(cell => cell.Standable(map) && !cell.Fogged(map)
                     && vehicleCells?.Contains(cell) != true
                     && cell.GetFirstPawn(map) == null && cell.GetFirstThing<Fire>(map) == null)
@@ -212,6 +218,7 @@ namespace Settlement_Services.Services.Land
         private static Map Generate(LandPlotRecord plot)
         {
             SettlementLandMapParent parent = null;
+            IntVec3 expectedSize = IntVec3.Invalid;
             bool busy = false;
             try
             {
@@ -227,12 +234,25 @@ namespace Settlement_Services.Services.Land
                 if (LandPlotExitOrders.Ready && SettlementLandMapParent.IsPlotGenerator(generator))
                     parent.layoutVersion = LandPlotLayoutVersion.ExitPassage;
                 var layout = new LandPlotLayout(parent.layoutVersion, plot.width, plot.length);
+                expectedSize = layout.MapSize;
                 parent.transfers++;
                 busy = true;
-                Map map = MapGenerator.GenerateMap(layout.MapSize, parent,
-                    parent.mapGenerator, isPocketMap: true);
+                Map map;
+                if (plot.floorCount > 1)
+                    parent.PendingFloorPlan = new ProjectZAdapter.FloorPlan(generator, expectedSize, plot.floorCount);
+                try
+                {
+                    map = MapGenerator.GenerateMap(expectedSize, parent, generator, isPocketMap: true);
+                }
+                finally
+                {
+                    parent.PendingFloorPlan = null;
+                }
                 if (!parent.MatchesPlotMap(plot, map) || parent.Map != map || !parent.terrainGenerated)
                     throw new InvalidOperationException("Land map generation did not complete.");
+                if (!layout.Center.Standable(map) || layout.Center.Fogged(map))
+                    throw new InvalidOperationException("The plot's ground clearing did not generate.");
+                if (plot.floorCount > 1) ValidateOpenAir(map, layout.Ground.Height);
                 if (layout.HasPassage)
                     LandPlotPassageGeneration.Validate(map, layout, plot.bunkerInterior, finalized: true);
                 Find.World.pocketMaps.Add(parent);
@@ -242,7 +262,8 @@ namespace Settlement_Services.Services.Land
             }
             catch (Exception ex)
             {
-                SupportLog.Error($"Land plot {plot.id} generation failed at host {plot.hostId}: {ex}");
+                SupportLog.Error($"Land plot {plot.id} generation failed at host {plot.hostId}. "
+                    + $"Expected ground {expectedSize}, {plot.floorCount} floor(s). Actual: {DescribeMap(parent?.Map)}. {ex}");
                 if (busy)
                 {
                     parent.transfers--;
@@ -265,6 +286,33 @@ namespace Settlement_Services.Services.Land
                     parent.InvalidateOccupancy();
                 }
             }
+        }
+
+        private static string DescribeMap(Map map)
+        {
+            if (map == null) return "no map";
+            try
+            {
+                string groundSize = ProjectZAdapter.TryGetGround(map, out var ground)
+                    ? $"{ground.Width}x{ground.Height}" : "unverified";
+                return $"ground {groundSize}, allocated {map.Size}, {ProjectZAdapter.FloorCount(map)} floor(s)";
+            }
+            catch (Exception ex)
+            {
+                return $"allocated {map.Size}, geometry read failed ({ex.Message})";
+            }
+        }
+
+        private static void ValidateOpenAir(Map map, int groundRows)
+        {
+            TerrainDef openAir = ProjectZAdapter.OpenAir;
+            for (int z = groundRows; z < map.Size.z; z++)
+                for (int x = 0; x < map.Size.x; x++)
+                {
+                    var cell = new IntVec3(x, 0, z);
+                    if (cell.GetTerrain(map) != openAir || cell.Fogged(map))
+                        throw new InvalidOperationException($"Plot annex cell {cell} did not generate as clear open air.");
+                }
         }
 
         internal static bool TryRemoveMap(SettlementLandMapParent parent, Action<Exception> reportError = null)
@@ -300,8 +348,9 @@ namespace Settlement_Services.Services.Land
                 if (blocked != null && parent.lastVehicleRecoveryBlock != blocked)
                 {
                     parent.lastVehicleRecoveryBlock = blocked;
+                    IntVec3 target = SettlementLandMapParent.GroundTarget(map);
                     Messages.Message((LandPlotService.Key + "VehicleRecoveryHeld").Translate(blocked.Translate()),
-                        new LookTargets(SettlementLandMapParent.ArrivalCenter(map), map), MessageTypeDefOf.CautionInput);
+                        target.IsValid ? new LookTargets(target, map) : new LookTargets(), MessageTypeDefOf.CautionInput);
                 }
                 if (blocked != null) return false;
                 parent.lastVehicleRecoveryBlock = null;
@@ -350,6 +399,7 @@ namespace Settlement_Services.Services.Land
             if (pawn.MapHeld != map && pawn.holdingOwner != null) return false;
             ThingOwner origin = pawn.holdingOwner;
             IntVec3 cell = pawn.PositionHeld;
+            Rot4 rotation = pawn.Rotation;
             bool spawned = pawn.Spawned;
             bool secured = false;
             try
@@ -384,10 +434,76 @@ namespace Settlement_Services.Services.Land
                 {
                     if (receiver?.ContainsPawn(pawn) == true) receiver.RemovePawn(pawn);
                     if (Find.WorldPawns.Contains(pawn)) Find.WorldPawns.RemovePawn(pawn);
-                    if (pawn.holdingOwner == null && (origin == null || origin.Owner is Caravan || !origin.TryAdd(pawn, false)))
-                        GenSpawn.Spawn(pawn, cell.InBounds(map) ? cell : SettlementLandMapParent.ArrivalCenter(map), map);
+                    try
+                    {
+                        if (origin != null && origin.Owner is not Caravan && pawn.holdingOwner == null)
+                            origin.TryAdd(pawn, canMergeWithExistingStacks: false);
+                    }
+                    finally
+                    {
+                        if (pawn.MapHeld != map) RestoreMapPawn(pawn, cell, rotation, map);
+                    }
                 }
             }
+        }
+
+        internal static void RestoreMapPawn(Pawn pawn, IntVec3 origin, Rot4 rotation, Map map)
+        {
+            if (pawn.Destroyed || pawn.Dead || pawn.MapHeld == map) return;
+            try
+            {
+                if (pawn.holdingOwner == null && !pawn.Spawned)
+                {
+                    int floor = ProjectZAdapter.FloorOf(origin, map);
+                    IntVec3 cell = floor >= 0 && Clear(origin) ? origin : IntVec3.Invalid;
+                    if (!cell.IsValid && SettlementLandMapParent.For(map) is { } parent
+                        && parent.TryGetArrivalLayout(map, out var layout))
+                    {
+                        if (floor >= 0)
+                            cell = GenRadial.RadialCellsAround(origin, 8f, useCenter: false).FirstOrDefault(
+                                candidate => ProjectZAdapter.FloorOf(candidate, map) == floor
+                                    && layout.Purchased.Contains(ProjectZAdapter.GroundCellOf(candidate, map)) && Clear(candidate),
+                                IntVec3.Invalid);
+                        if (!cell.IsValid) cell = layout.Purchased.Cells.FirstOrDefault(Clear, IntVec3.Invalid);
+                    }
+                    if (cell.IsValid)
+                    {
+                        if (Find.WorldPawns.Contains(pawn)) Find.WorldPawns.RemovePawn(pawn);
+                        GenSpawn.Spawn(pawn, cell, map, rotation);
+                        if (pawn.MapHeld == map) return;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                SupportLog.Error($"Could not restore pawn {pawn.ThingID} to plot map {map.uniqueID}: {ex}");
+            }
+
+            if (pawn.MapHeld == map) return;
+            HoldForRecovery(map, pawn);
+            if (pawn.holdingOwner == null && !pawn.Spawned)
+            {
+                TargetCustodyService.ParkPawnInWorld(pawn);
+                if (!Find.WorldPawns.Contains(pawn))
+                    throw new InvalidOperationException($"Could not secure {pawn.ThingID} after plot rollback.");
+                SettlementServicesWorldComponent.Current.QueueHomeDelivery(new TargetSnapshot
+                {
+                    kind = TargetKind.Pawn, liveThing = pawn, snapshotLabel = pawn.LabelShortCap,
+                    snapshotDefName = pawn.def.defName
+                });
+            }
+            bool Clear(IntVec3 candidate) => candidate.Standable(map) && candidate.WalkableBy(map, pawn)
+                && candidate.GetThingList(map).All(thing => thing is not (Pawn or Fire) && !GenSpawn.SpawningWipes(pawn.def, thing.def));
+        }
+
+        internal static void HoldForRecovery(Map map, Pawn pawn)
+        {
+            if (SettlementLandMapParent.For(map)?.Contract is { } plot)
+            {
+                plot.recoveryError = true;
+                SettlementServicesWorldComponent.Current.RescheduleLandPlots();
+            }
+            SupportLog.Error($"Plot map {map.uniqueID} needs recovery after rollback of {pawn.ThingID}.");
         }
 
         private static bool MoveToReceiver(Pawn pawn, Caravan receiver)

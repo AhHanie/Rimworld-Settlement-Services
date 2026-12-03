@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
+using Settlement_Services.Framework.Compat.IsoRimProjectZ;
 using Verse;
 using Verse.AI;
 
@@ -47,6 +48,8 @@ namespace Settlement_Services.Services.Land
 
         internal static void Validate(Map map, LandPlotLayout layout, bool bunker, bool finalized)
         {
+            if (!ProjectZAdapter.TryGetGround(map, out var ground) || ground != layout.Ground || layout.Passage.maxZ != ground.maxZ)
+                throw new InvalidOperationException("The plot exit does not end at the ground's north edge.");
             HashSet<IntVec3> connected = finalized ? null : ConnectedCells(map, layout);
             foreach (IntVec3 cell in layout.Band)
             {
@@ -62,8 +65,7 @@ namespace Settlement_Services.Services.Land
                     ? cell.Standable(map) && map.reachability.CanReach(layout.Center, cell, PathEndMode.OnCell,
                         TraverseParms.For(TraverseMode.PassDoors))
                     : connected.Contains(cell) && cell.GetThingList(map).All(t => t.def.passability == Traversability.Standable);
-                if (!connectedToArrival || cell.GetTerrain(map) != TerrainDefOf.PavedTile || cell.Fogged(map)
-                    || (cell.z == layout.Passage.maxZ && !cell.OnEdge(map)))
+                if (!connectedToArrival || cell.GetTerrain(map) != TerrainDefOf.PavedTile || cell.Fogged(map))
                     throw new InvalidOperationException($"Plot exit cell {cell} is incomplete or unreachable.");
             }
 

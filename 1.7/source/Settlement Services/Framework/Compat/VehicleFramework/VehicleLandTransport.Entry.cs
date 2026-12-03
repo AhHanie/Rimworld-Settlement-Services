@@ -51,7 +51,8 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
         {
             if (!entryBound || !custodyBound || !safetyPatches) return Key + "VehicleArrivalUnavailable";
             Map map = parent.Map;
-            CellRect purchased = SettlementLandMapParent.PurchasedArea(map);
+            if (!parent.TryGetArrivalLayout(map, out var layout)) return Key + "RecordError";
+            CellRect purchased = layout.Purchased;
             Pawn[] direct = caravan.pawns.InnerListForReading.ToArray();
             HeldState[] custody = SnapshotHeld(direct);
             var initial = direct.Select(pawn => new PawnState(this, pawn)).ToArray();

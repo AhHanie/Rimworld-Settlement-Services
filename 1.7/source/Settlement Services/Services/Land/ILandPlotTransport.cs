@@ -19,7 +19,7 @@ namespace Settlement_Services.Services.Land
         IEnumerable<Pawn> Members(Caravan caravan);
         IEnumerable<Pawn> PlotVehicles(Map map);
         IEnumerable<Pawn> Occupants(Pawn vehicle);
-        HashSet<IntVec3> ClaimedCells(Map map);
+        HashSet<IntVec3> ClaimedCells(Map map, CellRect ground);
         string ResolveEntry(Caravan caravan, PlanetTile anchor, bool exact, out PlanetTile tile);
         string Enter(SettlementLandMapParent parent, Caravan caravan);
         string PrepareVehicleExit(Pawn pawn, Job job);
