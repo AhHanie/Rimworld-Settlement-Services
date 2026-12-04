@@ -151,6 +151,7 @@ namespace Settlement_Services.Services.Land
                 Log.Error("[Settlement Services] Settlement land cannot sell or open plots because required patches failed: "
                     + string.Join(", ", failures));
             InstallWorldSpeedInfix(harmony);
+            LandPlotDevPlacement.Install(harmony);
         }
 
         private static void InstallWorldSpeedInfix(Harmony harmony)
@@ -417,14 +418,15 @@ namespace Settlement_Services.Services.Land
         private const string RecoveryOrders = LandPlotService.Key + "RecoveryOrders";
 
         private static void CheckBlueprint(BuildableDef entDef, IntVec3 center, Rot4 rot, Map map,
-            Thing thingToIgnore, Thing thing, ref AcceptanceReport __result)
+            Thing thingToIgnore, Thing thing, bool godMode, ref AcceptanceReport __result)
         {
-            string block = BuildBlock(entDef, center, rot, map, thingToIgnore ?? thing, checkVertical: __result.Accepted);
+            string block = BuildBlock(entDef, center, rot, map, thingToIgnore ?? thing, checkVertical: __result.Accepted,
+                godMode: godMode);
             if (block != null) __result = block.Translate();
         }
 
         private static string BuildBlock(BuildableDef def, IntVec3 center, Rot4 rot, Map map, Thing ignore,
-            bool checkVertical = true)
+            bool checkVertical = true, bool godMode = false)
         {
             if (SettlementLandMapParent.For(map) is not { } parent) return null;
             if (SettlementLandMapParent.RecoveryOrdersOnly(map)) return RecoveryOrders;
@@ -433,8 +435,8 @@ namespace Settlement_Services.Services.Land
             CellRect footprint = GenAdj.OccupiedRect(center, rot, def.Size);
             foreach (IntVec3 cell in footprint)
             {
-                if (floor == 0 && layout.Reserved(cell)) return KeepExitClear;
-                if (!InPurchasedFloor(map, layout, cell, floor)) return OutsideFootprint;
+                if (floor == 0 && !godMode && layout.Reserved(cell)) return KeepExitClear;
+                if (!InPlacementArea(map, layout, cell, floor, godMode)) return OutsideFootprint;
             }
             if (floor == 0 && def.passability != Traversability.Standable && footprint.Overlaps(layout.Arrival))
                 return LandPlotService.Key + "KeepArrivalClear";
@@ -446,10 +448,14 @@ namespace Settlement_Services.Services.Land
             bool AllowsVerticalCell(IntVec3 cell)
             {
                 int affectedFloor = ProjectZAdapter.FloorOf(cell, map);
-                return InPurchasedFloor(map, layout, cell, affectedFloor)
-                    && (affectedFloor != 0 || (!layout.Reserved(cell) && !layout.Arrival.Contains(cell)));
+                return InPlacementArea(map, layout, cell, affectedFloor, godMode)
+                    && (affectedFloor != 0 || ((godMode || !layout.Reserved(cell)) && !layout.Arrival.Contains(cell)));
             }
         }
+
+        private static bool InPlacementArea(Map map, LandPlotLayout layout, IntVec3 cell, int floor, bool godMode) =>
+            InPurchasedFloor(map, layout, cell, floor)
+            || (godMode && floor == 0 && layout.Band.Contains(cell) && ProjectZAdapter.FloorOf(cell, map) == 0);
 
         private static bool InPurchasedFloor(Map map, LandPlotLayout layout, IntVec3 cell, int floor) =>
             floor >= 0 && ProjectZAdapter.FloorOf(cell, map) == floor
@@ -485,7 +491,8 @@ namespace Settlement_Services.Services.Land
 
         private static bool CheckBuildOrder(Designator_Build __instance, IntVec3 c, Rot4 ___placingRot)
         {
-            string block = BuildBlock(__instance.PlacingDef, c, ___placingRot, __instance.Map, null);
+            string block = BuildBlock(__instance.PlacingDef, c, ___placingRot, __instance.Map, null,
+                godMode: DebugSettings.godMode);
             if (block == null) return true;
             LandPlotService.Reject(block);
             return false;
