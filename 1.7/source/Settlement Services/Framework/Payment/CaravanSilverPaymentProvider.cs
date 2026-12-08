@@ -19,12 +19,17 @@ namespace Settlement_Services.Framework.Payment
             caravan == null ? Enumerable.Empty<Thing>() : CaravanInventoryUtility.AllInventoryItems(caravan).Where(t => t.def == ThingDefOf.Silver);
 
         public bool HasEnough(int amount, SettlementServiceRequest request) =>
-            CaravanSilver(ResolveCaravan(request)).Sum(t => t.stackCount) >= amount;
+            AvailableSilver(ResolveCaravan(request)) >= amount;
 
-        public bool TryDebit(int amount, SettlementServiceRequest request, out string errorKey)
+        internal static int AvailableSilver(Caravan caravan) =>
+            (int)Math.Min(int.MaxValue, CaravanSilver(caravan).Sum(t => (long)t.stackCount));
+
+        public bool TryDebit(int amount, SettlementServiceRequest request, out string errorKey) =>
+            TryDebitCaravan(ResolveCaravan(request), amount, out errorKey);
+
+        internal static bool TryDebitCaravan(Caravan caravan, int amount, out string errorKey)
         {
-            Caravan caravan = ResolveCaravan(request);
-            if (caravan == null || !HasEnough(amount, request))
+            if (caravan == null || AvailableSilver(caravan) < amount)
             {
                 errorKey = "SettlementServices.Error.InsufficientCaravanSilver";
                 return false;
@@ -52,9 +57,19 @@ namespace Settlement_Services.Framework.Payment
                 return;
             }
 
-            Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
-            silver.stackCount = amount;
-            CaravanInventoryUtility.GiveThing(caravan, silver);
+            RefundToCaravan(caravan, amount);
+        }
+
+        internal static void RefundToCaravan(Caravan caravan, int amount)
+        {
+            while (amount > 0)
+            {
+                Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
+                int count = Math.Min(amount, ThingDefOf.Silver.stackLimit);
+                silver.stackCount = count;
+                CaravanInventoryUtility.GiveThing(caravan, silver);
+                amount -= count;
+            }
         }
 
         private static Caravan ResolveRequesterCaravan(ServiceJobContext ctx)

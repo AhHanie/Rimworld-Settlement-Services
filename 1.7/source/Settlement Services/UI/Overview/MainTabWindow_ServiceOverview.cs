@@ -14,11 +14,12 @@ namespace Settlement_Services.UI.Overview
 {
     public class MainTabWindow_ServiceOverview : MainTabWindow
     {
-        private enum ServiceOverviewViewMode { Services, JobBoard, KnownServices, Stashes }
+        private enum ServiceOverviewViewMode { Services, JobBoard, KnownServices, Stashes, Stabling }
 
         private Vector2 scrollPosition;
         private Vector2 knownServicesScrollPosition;
         private Vector2 stashesScrollPosition;
+        private Vector2 stablingScrollPosition;
         private readonly BoardOverviewView boardView = new BoardOverviewView();
         private ServiceOverviewViewMode viewMode = ServiceOverviewViewMode.Services;
         private ServiceOverviewGrouping grouping = ServiceOverviewGrouping.Settlement;
@@ -48,8 +49,48 @@ namespace Settlement_Services.UI.Overview
                 case ServiceOverviewViewMode.Services: DrawJobsView(remainder); break;
                 case ServiceOverviewViewMode.JobBoard: boardView.Draw(remainder); break;
                 case ServiceOverviewViewMode.Stashes: DrawStashesView(remainder); break;
+                case ServiceOverviewViewMode.Stabling: DrawStablingView(remainder); break;
                 default: DrawKnownServicesView(remainder); break;
             }
+        }
+
+        private void DrawStablingView(Rect rect)
+        {
+            SettlementServicesWorldComponent domain = SettlementServicesWorldComponent.Current;
+            var bookings = domain.StableBookings
+                .Where(b => b.Animals.Count > 0 || b.Debt > 0).OrderBy(b => b.ProviderLabel).ThenBy(b => b.JobId).ToList();
+            if (bookings.Count == 0)
+            {
+                Widgets.NoneLabelCenteredVertically(rect, "SettlementServices.Stabling.None".Translate());
+                return;
+            }
+
+            var labels = bookings.Select(b => (string)"SettlementServices.Stabling.Overview".Translate(b.ProviderLabel, StableBookingUi.Status(b),
+                StableBookingUi.Names(b.Animals.InnerListForReading), b.Prepayment, b.Settled ? b.Debt : b.Balance)).ToList();
+            float width = rect.width - 16f;
+            float[] heights = labels.Select(label => Text.CalcHeight(label, width - 126f) + 14f).ToArray();
+            var view = new Rect(0f, 0f, width, Mathf.Max(rect.height, heights.Sum()));
+            Widgets.BeginScrollView(rect, ref stablingScrollPosition, view);
+            float y = 0f;
+            for (int i = 0; i < bookings.Count; i++)
+            {
+                Widgets.Label(new Rect(6f, y + 7f, width - 126f, heights[i] - 12f), labels[i]);
+                var booking = bookings[i];
+                Settlement provider = WorldObjectLookup.ResolveSettlement(booking.ProviderId);
+                Rect action = new Rect(width - 115f, y + 7f, 110f, 30f);
+                List<Caravan> receivers = Find.WorldObjects.Caravans.Where(c => c.Tile == booking.Tile
+                    && SettlementServicesWorldComponent.StableCollectBlock(booking, c) == null).ToList();
+                if (receivers.Count > 0 && Widgets.ButtonText(action, "SettlementServices.Stabling.PickupButton".Translate()))
+                {
+                    if (receivers.Count == 1) StableBookingUi.ConfirmPickup(domain, booking, receivers[0]);
+                    else Find.WindowStack.Add(new FloatMenu(receivers.Select(c => new FloatMenuOption(c.LabelCap,
+                        () => StableBookingUi.ConfirmPickup(domain, booking, c))).ToList()));
+                }
+                if (receivers.Count == 0 && provider != null && Widgets.ButtonText(action,
+                    "SettlementServices.Stash.Jump".Translate())) JumpToSettlement(provider);
+                y += heights[i];
+            }
+            Widgets.EndScrollView();
         }
 
         private void DrawStashesView(Rect rect)

@@ -58,7 +58,7 @@ namespace Settlement_Services.Domain
             }
         }
 
-        public static List<int> PruneStale(SettlementRecord record)
+        public static List<int> PruneStale(SettlementRecord record, Action<ReservationRecord> invalidateStableReservation)
         {
             var affectedJobIds = new List<int>();
 
@@ -70,9 +70,16 @@ namespace Settlement_Services.Domain
                 {
                     if (!poolMissing && DefDatabase<ThingDef>.GetNamedSilentFail(entry.thingDefName) != null) continue;
 
-                    affectedJobIds.AddRange(record.reservations
-                        .Where(r => r.usesDynamicStock && r.stockThingDefName == entry.thingDefName)
-                        .Select(r => r.jobId));
+                    foreach (ReservationRecord reservation in record.reservations
+                        .Where(r => r.usesDynamicStock && r.stockThingDefName == entry.thingDefName).ToList())
+                    {
+                        if (!reservation.stableFeed) affectedJobIds.Add(reservation.jobId);
+                        else
+                        {
+                            invalidateStableReservation(reservation);
+                            record.reservations.Remove(reservation);
+                        }
+                    }
                     rec.entries.Remove(entry);
                 }
 

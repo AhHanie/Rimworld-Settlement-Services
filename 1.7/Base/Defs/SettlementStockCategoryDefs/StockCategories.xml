@@ -959,4 +959,25 @@
     </dynamicStockPools>
   </Settlement_Services.Framework.Defs.SettlementStockCategoryDef>
 
+  <Settlement_Services.Framework.Defs.SettlementStockCategoryDef>
+    <defName>SettlementStock_AnimalFeed</defName>
+    <label>animal feed</label>
+    <description>Hay and kibble available for boarding animals.</description>
+    <stockItems>
+      <li>
+        <thingDefName>Hay</thingDefName>
+        <capacity>600</capacity>
+        <refreshAmount>120</refreshAmount>
+        <refreshIntervalTicks>60000</refreshIntervalTicks>
+        <minFactionTechLevel>Neolithic</minFactionTechLevel>
+      </li>
+      <li>
+        <thingDefName>Kibble</thingDefName>
+        <capacity>400</capacity>
+        <refreshAmount>80</refreshAmount>
+        <refreshIntervalTicks>60000</refreshIntervalTicks>
+        <minFactionTechLevel>Neolithic</minFactionTechLevel>
+      </li>
+    </stockItems>
+  </Settlement_Services.Framework.Defs.SettlementStockCategoryDef>
 </Defs>

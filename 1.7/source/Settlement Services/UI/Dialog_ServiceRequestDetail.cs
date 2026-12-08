@@ -107,6 +107,7 @@ namespace Settlement_Services.UI
             if (isCrafting) DrawCraftingCrafterSection(listing);
             DrawOptionsSection(listing);
             DrawWorkerSummarySection(listing);
+            StableBookingUi.DrawSelection(listing, session);
             ServicePodDeliveryUi.Draw(listing, session, isCrafting || isConstruction, this);
 
             listing.GapLine();
@@ -995,6 +996,8 @@ namespace Settlement_Services.UI
                 Color prevColor = GUI.color;
                 GUI.color = ColorLibrary.RedReadable;
                 foreach (string errorKey in quote.validationErrors) listing.Label(ServiceErrorFormatting.Format(errorKey, session.def, session.settlement));
+                if (quote.Stabling?.Uncovered.Length > 0)
+                    listing.Label("SettlementServices.Stabling.UncoveredAnimals".Translate(StableBookingUi.Names(quote.Stabling.Uncovered)));
                 GUI.color = prevColor;
                 return;
             }
@@ -1026,6 +1029,7 @@ namespace Settlement_Services.UI
                 }
             }
 
+            if (quote.Stabling != null) listing.Label(StableBookingUi.QuoteDetails(quote));
             listing.Label("SettlementServices.Label.TotalCost".Translate(quote.totalCost));
             if (!isLocalMarket && !session.def.hideExpectedDuration)
                 listing.Label((session.def.durationLabelKey ?? "SettlementServices.Label.ExpectedDuration").Translate(quote.expectedDurationTicks.ToStringTicksToPeriod()));

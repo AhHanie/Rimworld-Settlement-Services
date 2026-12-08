@@ -52,7 +52,8 @@ namespace Settlement_Services.UI.Interaction
                 .BoardJobsForSettlement(settlement.ID)
                 .Where(j => j.status == BoardJobStatus.ReturnPending && !j.pawnsReturned && j.assignedPawns.Any(p => p != null && !p.Destroyed && !p.Dead))
                 .ToList();
-            if (awaitingCollection.Count == 0 && boardPickups.Count == 0) return null;
+            List<StableBookingRecord> stablePickups = domain.StablePickups(settlement.ID).ToList();
+            if (awaitingCollection.Count == 0 && boardPickups.Count == 0 && stablePickups.Count == 0) return null;
 
             var heldPawns = new List<Pawn>();
             foreach (ServiceJobRecord job in awaitingCollection) heldPawns.AddRange(TargetCustodyService.HeldPawns(job));
@@ -62,6 +63,9 @@ namespace Settlement_Services.UI.Interaction
             TaggedString description = "SettlementServices.Command.CollectDesc".Translate();
             if (heldPawns.Count > 0)
                 description += "\n\n" + "SettlementServices.Command.CollectHeldPawns".Translate(heldPawns.Count, string.Join(", ", heldPawns.Select(p => p.LabelShortCap)));
+            if (stablePickups.Count > 0)
+                description += "\n\n" + "SettlementServices.Stabling.PickupRoster".Translate(
+                    StableBookingUi.Names(stablePickups.SelectMany(b => b.Animals.InnerListForReading)));
 
             string firstBlockKey = null;
             bool anyCollectible = false;
@@ -77,6 +81,24 @@ namespace Settlement_Services.UI.Interaction
                 if (key == null) anyCollectible = true;
                 else if (firstBlockKey == null) firstBlockKey = key;
             }
+            foreach (StableBookingRecord booking in stablePickups)
+            {
+                string key = SettlementServicesWorldComponent.StableCollectBlock(booking, caravan);
+                if (key == null) anyCollectible = true;
+                else if (firstBlockKey == null) firstBlockKey = key;
+            }
+
+            void Collect(bool includeStabling)
+            {
+                int collected = awaitingCollection.Count(j => SettlementServiceOrchestrator.CollectJob(j.jobId, caravan));
+                foreach (BoardJobRecord boardJob in boardPickups)
+                    if (BoardJobCoordinator.TryCollectWorkers(domain, boardJob, caravan, out _)) collected++;
+                if (collected > 0)
+                    Messages.Message("SettlementServices.Message.JobsCollected".Translate(collected), MessageTypeDefOf.PositiveEvent, historical: false);
+
+                if (includeStabling)
+                    foreach (StableBookingRecord booking in stablePickups) domain.CollectStableAnimals(booking, caravan);
+            }
 
             var command = new Command_Action
             {
@@ -85,12 +107,32 @@ namespace Settlement_Services.UI.Interaction
                 icon = ServiceUITextures.CollectCommand,
                 action = () =>
                 {
-                    int collected = awaitingCollection.Count(j => SettlementServiceOrchestrator.CollectJob(j.jobId, caravan));
-                    foreach (BoardJobRecord boardJob in boardPickups)
+                    if (stablePickups.Count == 0)
                     {
-                        if (BoardJobCoordinator.TryCollectWorkers(domain, boardJob, caravan, out _)) collected++;
+                        Collect(includeStabling: false);
+                        return;
                     }
-                    Messages.Message("SettlementServices.Message.JobsCollected".Translate(collected), MessageTypeDefOf.PositiveEvent, historical: false);
+                    var options = new List<FloatMenuOption>();
+                    if (awaitingCollection.Count > 0 || boardPickups.Count > 0)
+                        options.Add(new FloatMenuOption("SettlementServices.Stabling.CollectServices".Translate(), () => Collect(includeStabling: false)));
+
+                    foreach (StableBookingRecord booking in stablePickups)
+                    {
+                        string label = "SettlementServices.Stabling.CollectAnimals".Translate(StableBookingUi.Names(booking.Animals.InnerListForReading));
+                        string block = SettlementServicesWorldComponent.StableCollectBlock(booking, caravan);
+                        if (block != null)
+                            options.Add(new FloatMenuOption(label + " (" + block.Translate() + ")", null));
+                        else
+                            options.Add(new FloatMenuOption(label, () => StableBookingUi.ConfirmPickup(domain, booking, caravan)));
+                    }
+                    if (awaitingCollection.Count > 0 || boardPickups.Count > 0 || stablePickups.Count > 1)
+                        options.Add(new FloatMenuOption("SettlementServices.Stabling.CollectTogether".Translate(), () =>
+                        {
+                            string message = "SettlementServices.Stabling.CollectTogether".Translate() + "\n\n"
+                                + StableBookingUi.PickupCapacity(caravan, heldPawns.Concat(stablePickups.SelectMany(b => b.Animals.InnerListForReading)));
+                            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(message, () => Collect(includeStabling: true)));
+                        }));
+                    Find.WindowStack.Add(new FloatMenu(options));
                 },
             };
 

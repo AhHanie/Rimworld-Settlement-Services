@@ -100,6 +100,7 @@ namespace Settlement_Services.Domain
             Scribe_Collections.Look(ref pendingHomeDeliveries, "pendingHomeDeliveries", LookMode.Deep);
             Scribe_Deep.Look(ref compatibilityWorldState, "compatibilityWorldState");
             ExposeTransportContracts();
+            ExposeStabling();
 
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
@@ -215,6 +216,7 @@ namespace Settlement_Services.Domain
             SettlementServicesReconciler.ReconcileVehicleShopOffers(this);
             ServicePodDeliveryService.ReconcileInFlight(this);
             SettlementServiceJobScheduler.TickAll(this, TickInterval);
+            TickStabling();
             BoardJobCoordinator.TickDue(this);
             BoardOfferScheduler.TickDue(this);
             compatibilityWorldState.PruneOlderThan(CompatibilityCooldownRetentionTicks);
@@ -330,6 +332,7 @@ namespace Settlement_Services.Domain
             ThingOwnerUtility.AppendThingHoldersFromThings(outChildren, animalVendorCustody);
             ThingOwnerUtility.AppendThingHoldersFromThings(outChildren, growthVatCustody);
             if (transportContracts != null) outChildren.AddRange(transportContracts);
+            outChildren.AddRange(stableBookings);
         }
 
 
@@ -435,7 +438,7 @@ namespace Settlement_Services.Domain
 
         public bool IsTargetReserved(Thing thing, int excludingJobId = -1)
         {
-            if (thing is Pawn boardPawn && IsPawnHeldByBoard(boardPawn)) return true;
+            if (thing is Pawn pawn && (IsPawnHeldByBoard(pawn) || IsReservedForStabling(pawn, excludingJobId))) return true;
 
             foreach (ServiceJobRecord job in jobs)
             {
@@ -778,7 +781,10 @@ namespace Settlement_Services.Domain
                 && record.discoveries.Any(d => d.serviceDefName == serviceDefName);
         }
 
-        public ReservationRecord Reserve(int jobId, string thingDefName, int amount)
+        public ReservationRecord Reserve(int jobId, string thingDefName, int amount) =>
+            Reserve(jobId, thingDefName, amount, stableFeed: false);
+
+        private ReservationRecord Reserve(int jobId, string thingDefName, int amount, bool stableFeed)
         {
             ServiceJobRecord job = GetJob(jobId);
             if (job == null) return null;
@@ -789,6 +795,7 @@ namespace Settlement_Services.Domain
                 jobId = jobId,
                 stockThingDefName = thingDefName,
                 amountReserved = amount,
+                stableFeed = stableFeed,
                 reservedAtTick = Find.TickManager.TicksGame,
                 usesDynamicStock = SettlementStockCatalog.ItemFor(thingDefName) == null
                     && DynamicStockEngine.FindOfferedEntry(record, thingDefName, out _) != null,
@@ -844,7 +851,7 @@ namespace Settlement_Services.Domain
             if (job == null) return;
             if (!settlementsByWorldObjectId.TryGetValue(job.settlementWorldObjectId, out SettlementRecord record)) return;
 
-            record.reservations.RemoveAll(r => r.jobId == jobId && r.stockThingDefName == thingDefName);
+            record.reservations.RemoveAll(r => !r.stableFeed && r.jobId == jobId && r.stockThingDefName == thingDefName);
         }
 
         public void ReleaseAllReservations(int jobId)
@@ -853,7 +860,7 @@ namespace Settlement_Services.Domain
             if (job == null) return;
             if (!settlementsByWorldObjectId.TryGetValue(job.settlementWorldObjectId, out SettlementRecord record)) return;
 
-            record.reservations.RemoveAll(r => r.jobId == jobId);
+            record.reservations.RemoveAll(r => !r.stableFeed && r.jobId == jobId);
         }
 
         public IReadOnlyList<ReservationRecord> ReservationsForJob(int jobId)
@@ -861,7 +868,7 @@ namespace Settlement_Services.Domain
             ServiceJobRecord job = GetJob(jobId);
             if (job == null || !settlementsByWorldObjectId.TryGetValue(job.settlementWorldObjectId, out SettlementRecord record))
                 return Array.Empty<ReservationRecord>();
-            return record.reservations.Where(r => r.jobId == jobId).ToList();
+            return record.reservations.Where(r => !r.stableFeed && r.jobId == jobId).ToList();
         }
 
         public IReadOnlyList<string> GetOrRefreshSpecialtyDefNames(Settlement settlement, Func<List<string>> generator)
@@ -1030,13 +1037,15 @@ namespace Settlement_Services.Domain
         public int TotalReserved(int settlementWorldObjectId, string thingDefName)
         {
             if (!settlementsByWorldObjectId.TryGetValue(settlementWorldObjectId, out SettlementRecord record)) return 0;
-            return record.reservations.Where(r => !r.usesDynamicStock && r.stockThingDefName == thingDefName).Sum(r => r.amountReserved);
+            return SettlementStockService.SumQuantities(record.reservations
+                .Where(r => !r.usesDynamicStock && r.stockThingDefName == thingDefName).Select(r => r.amountReserved));
         }
 
         public int TotalDynamicReserved(int settlementWorldObjectId, string thingDefName)
         {
             if (!settlementsByWorldObjectId.TryGetValue(settlementWorldObjectId, out SettlementRecord record)) return 0;
-            return record.reservations.Where(r => r.usesDynamicStock && r.stockThingDefName == thingDefName).Sum(r => r.amountReserved);
+            return SettlementStockService.SumQuantities(record.reservations
+                .Where(r => r.usesDynamicStock && r.stockThingDefName == thingDefName).Select(r => r.amountReserved));
         }
 
         public void SyncDynamicStock(Settlement settlement)
@@ -1102,7 +1111,7 @@ namespace Settlement_Services.Domain
             return true;
         }
 
-        public List<int> PruneStaleDynamicStock(SettlementRecord record) => DynamicStockEngine.PruneStale(record);
+        public List<int> PruneStaleDynamicStock(SettlementRecord record) => DynamicStockEngine.PruneStale(record, InvalidateStableReservation);
 
         private static DynamicStockEntryView ViewOf(DynamicStockPoolRecord pool, DynamicStockEntryRecord entry, string categoryDefName) =>
             new DynamicStockEntryView
@@ -1120,7 +1129,7 @@ namespace Settlement_Services.Domain
             if (job == null) return;
             if (!settlementsByWorldObjectId.TryGetValue(job.settlementWorldObjectId, out SettlementRecord record)) return;
 
-            ReservationRecord reservation = record.reservations.Find(r => r.jobId == jobId && r.stockThingDefName == thingDefName);
+            ReservationRecord reservation = record.reservations.Find(r => !r.stableFeed && r.jobId == jobId && r.stockThingDefName == thingDefName);
             if (reservation == null) return;
 
             if (reservation.usesDynamicStock)

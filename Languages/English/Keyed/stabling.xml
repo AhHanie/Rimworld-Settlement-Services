@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <SettlementServices.Label.ViewMode.Stabling>Stabling</SettlementServices.Label.ViewMode.Stabling>
+  <SettlementServices.Stabling.Title>Board caravan animals</SettlementServices.Stabling.Title>
+  <SettlementServices.Stabling.StableAll>Stable all remaining animals</SettlementServices.Stabling.StableAll>
+  <SettlementServices.Stabling.RemainingAnimals>Board these animals so your last capable caravan owner can enter the service: {0}.</SettlementServices.Stabling.RemainingAnimals>
+  <SettlementServices.Stabling.LastOwner>The remaining animals need a capable caravan owner. Select them for stabling to continue.</SettlementServices.Stabling.LastOwner>
+  <SettlementServices.Stabling.InvalidSelection>One or more selected animals are no longer eligible for stabling.</SettlementServices.Stabling.InvalidSelection>
+  <SettlementServices.Stabling.UnavailableAnimal>{0} (unavailable)</SettlementServices.Stabling.UnavailableAnimal>
+  <SettlementServices.Stabling.FeedUnavailable>The settlement does not have enough compatible feed for this stay.</SettlementServices.Stabling.FeedUnavailable>
+  <SettlementServices.Stabling.UncoveredAnimals>Animals with insufficient feed: {0}</SettlementServices.Stabling.UncoveredAnimals>
+  <SettlementServices.Stabling.WorkerStockUnavailable>The settlement does not have all the supplies required for the service and stabling.</SettlementServices.Stabling.WorkerStockUnavailable>
+  <SettlementServices.Stabling.PriceTooHigh>This request exceeds the maximum supported price or duration.</SettlementServices.Stabling.PriceTooHigh>
+  <SettlementServices.Stabling.QuoteChanged>The stabling quote changed. Review the updated quote and confirm again.</SettlementServices.Stabling.QuoteChanged>
+  <SettlementServices.Stabling.Prepayment>Animal feed prepayment</SettlementServices.Stabling.Prepayment>
+  <SettlementServices.Stabling.QuoteDetails>Animals: {0}\nDaily nutrition: {1}\nQuoted stay: {2}\nPrepaid feed: {3}</SettlementServices.Stabling.QuoteDetails>
+  <SettlementServices.Stabling.FeedStack>{0} × {1}</SettlementServices.Stabling.FeedStack>
+  <SettlementServices.Stabling.NoFeed>None required</SettlementServices.Stabling.NoFeed>
+  <SettlementServices.Stabling.ConfirmSilver>Feed prepayment: {0} silver\nTotal due: {1} silver\n\nThe settlement charges for feed issued through pickup and refunds unused prepayment.</SettlementServices.Stabling.ConfirmSilver>
+  <SettlementServices.Stabling.ConfirmBarter>Service cost in barter value: {0}\nFeed prepayment: {1} silver\n\nThe settlement charges for feed issued through pickup and refunds unused prepayment.</SettlementServices.Stabling.ConfirmBarter>
+  <SettlementServices.Stabling.BarterPrepayment>Feed prepayment due in silver: {0}</SettlementServices.Stabling.BarterPrepayment>
+  <SettlementServices.Stabling.Shortage>{0} has run short of compatible feed. You can collect boarded animals early.</SettlementServices.Stabling.Shortage>
+  <SettlementServices.Stabling.DepartureCapacity>Estimated caravan load after departure: {0} / {1} kg</SettlementServices.Stabling.DepartureCapacity>
+  <SettlementServices.Stabling.PickupCapacity>Estimated caravan load after pickup: {0} / {1} kg</SettlementServices.Stabling.PickupCapacity>
+  <SettlementServices.Stabling.Overburdened>The caravan will be unable to travel while its load exceeds its carrying capacity.</SettlementServices.Stabling.Overburdened>
+  <SettlementServices.Stabling.PickupRoster>Boarded animals available for pickup: {0}</SettlementServices.Stabling.PickupRoster>
+  <SettlementServices.Stabling.PickupButton>Collect animals</SettlementServices.Stabling.PickupButton>
+  <SettlementServices.Stabling.CollectAnimals>Collect boarded animals ({0})</SettlementServices.Stabling.CollectAnimals>
+  <SettlementServices.Stabling.CollectServices>Collect service results and returning workers</SettlementServices.Stabling.CollectServices>
+  <SettlementServices.Stabling.CollectTogether>Collect all available animals, workers, and service results</SettlementServices.Stabling.CollectTogether>
+  <SettlementServices.Stabling.Collected>Boarded animals returned to the caravan: {0}</SettlementServices.Stabling.Collected>
+  <SettlementServices.Stabling.PickupIncomplete>Pickup could not be completed. Animals still in the stable: {0}</SettlementServices.Stabling.PickupIncomplete>
+  <SettlementServices.Stabling.NoAnimalsToCollect>There are no animals to collect from this booking.</SettlementServices.Stabling.NoAnimalsToCollect>
+  <SettlementServices.Stabling.Debt>Feed debt at {0}: {1} silver</SettlementServices.Stabling.Debt>
+  <SettlementServices.Stabling.PayDebt>Pay feed debt</SettlementServices.Stabling.PayDebt>
+  <SettlementServices.Stabling.DebtBlocksBooking>Pay this settlement's outstanding feed debt before booking stabling again.</SettlementServices.Stabling.DebtBlocksBooking>
+  <SettlementServices.Stabling.Recovery>Animals boarded at {0} are awaiting delivery to a home colony.</SettlementServices.Stabling.Recovery>
+  <SettlementServices.Stabling.None>No boarded animals or outstanding feed debts.</SettlementServices.Stabling.None>
+  <SettlementServices.Stabling.StatusBoarding>Boarding. Early pickup available.</SettlementServices.Stabling.StatusBoarding>
+  <SettlementServices.Stabling.StatusPickup>Ready for pickup at the settlement.</SettlementServices.Stabling.StatusPickup>
+  <SettlementServices.Stabling.StatusShortage>Feed shortage.</SettlementServices.Stabling.StatusShortage>
+  <SettlementServices.Stabling.StatusRecovery>Awaiting home delivery.</SettlementServices.Stabling.StatusRecovery>
+  <SettlementServices.Stabling.StatusDebt>Feed debt outstanding.</SettlementServices.Stabling.StatusDebt>
+  <SettlementServices.Stabling.Overview>{0}\n{1}\n{2}\nPrepaid: {3} silver. Current balance: {4} silver.</SettlementServices.Stabling.Overview>
+</LanguageData>

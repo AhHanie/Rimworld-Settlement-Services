@@ -5,12 +5,12 @@ using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 using Settlement_Services.Domain;
-using Settlement_Services.Framework.Custody;
 using Settlement_Services.Framework.Delivery;
 using Settlement_Services.Framework.Defs;
 using Settlement_Services.Framework.Dto;
 using Settlement_Services.Framework.Pricing;
 using Settlement_Services.Framework.Stock;
+using Settlement_Services.Framework.Stabling;
 using Settlement_Services.Framework.Validation;
 using Settlement_Services.Framework.Workers;
 using Settlement_Services.Framework.Workers.Results;
@@ -76,21 +76,6 @@ namespace Settlement_Services.Framework
             return true;
         }
 
-        private static bool TryValidateDeparture(SettlementServiceDef def, SettlementServiceRequest request, out string errorKey)
-        {
-            errorKey = null;
-            if (!def.Worker.RequiresTargetCustody || request.targets.NullOrEmpty()) return true;
-
-            Caravan caravan = request.negotiator?.GetCaravan();
-            if (caravan == null) return true;
-
-            List<Pawn> departing = request.targets.Select(t => t?.thing as Pawn).Where(p => p != null).ToList();
-            bool inPerson = request.channel == RequestChannel.InPerson;
-            errorKey = CaravanOwnershipRules.GetDepartureBlockKey(caravan, departing,
-                inPerson ? request.settlement : null, allowVehicleParking: inPerson);
-            return errorKey == null;
-        }
-
         internal static bool TryBuildBatchQuote(SettlementServiceDef def, SettlementServiceRequest request, out SettlementServiceQuote quote, out string errorKey)
         {
             bool ok = TryBuildBatchQuoteAndPlan(def, request, includeInputPlan: false, out quote, out _, out _, out _, out errorKey);
@@ -118,10 +103,17 @@ namespace Settlement_Services.Framework
             if (!SettlementServiceValidator.Validate(def, request, out errorKey)) return false;
             if (!SettlementServiceOrchestrator.TierGoodwillMet(def, request, out errorKey)) return false;
             if (!TryBuildUnits(def, request, out List<SettlementServiceRequest> units, out errorKey)) return false;
-            if (!TryValidateDeparture(def, request, out errorKey)) return false;
+            errorKey = StableDeparture.Validate(def, request);
+            if (errorKey != null) return false;
 
             SettlementServicesWorldComponent domain = SettlementServicesWorldComponent.Current;
             Settlement settlement = request.settlement;
+            bool boardsAnimals = !request.stableAnimals.NullOrEmpty();
+            if (boardsAnimals && domain.StableDebtFor(settlement.ID) > 0)
+            {
+                errorKey = StableFeedQuote.DebtKey;
+                return false;
+            }
 
             var unitQuotes = new List<SettlementServiceQuote>();
             var unitQuoteDtos = new List<ServiceUnitQuote>();
@@ -159,9 +151,9 @@ namespace Settlement_Services.Framework
                 });
 
                 ServiceInputPlan unitInputPlan = def.Worker.PlanInputs(unit, unitQuote, batchContext);
+                if (includeInputPlan || boardsAnimals) MergeCounts(stockConsumed, unitInputPlan.stockConsumed);
                 if (includeInputPlan)
                 {
-                    MergeCounts(stockConsumed, unitInputPlan.stockConsumed);
                     MergeCounts(playerSuppliedConsumed, unitInputPlan.playerSuppliedConsumed);
                     MergeReservations(specialStockReservations, unitInputPlan.specialStockReservations);
                     acceptedWorkerData = def.Worker.BuildAcceptedData(unit, unitQuote);
@@ -179,6 +171,11 @@ namespace Settlement_Services.Framework
             }
 
             quote = AggregateQuotes(def, request, units, unitQuotes, unitQuoteDtos);
+            if (quote == null)
+            {
+                errorKey = "SettlementServices.Stabling.PriceTooHigh";
+                return false;
+            }
             if (request.podDelivery != null && request.podDelivery.enabled)
             {
                 if (!ServicePodDeliveryPlanner.TryBuildPlan(def, request, units, out podPlan, out errorKey)) { quote = null; return false; }
@@ -188,6 +185,34 @@ namespace Settlement_Services.Framework
                     errorKey = ServicePodDeliveryPlanner.UnavailableKey;
                     return false;
                 }
+            }
+
+            if (boardsAnimals)
+            {
+                if (stockConsumed.Any(item => SettlementStockService.GetAvailableStock(settlement, item.thingDef) < item.count))
+                {
+                    quote = null;
+                    errorKey = "SettlementServices.Stabling.WorkerStockUnavailable";
+                    return false;
+                }
+
+                StableFeedQuote feed = StableFeedQuote.Build(request, quote.expectedDurationTicks, stockConsumed);
+                quote.Stabling = feed;
+                if (feed.Uncovered.Length > 0)
+                {
+                    errorKey = StableFeedQuote.ShortageKey;
+                    quote.validationErrors.Add(errorKey);
+                    return false;
+                }
+                if (feed.PriceOverflow || (long)quote.totalCost + feed.Prepayment > int.MaxValue)
+                {
+                    quote = null;
+                    errorKey = "SettlementServices.Stabling.PriceTooHigh";
+                    return false;
+                }
+                quote.stableFeedPrepayment = feed.Prepayment;
+                quote.totalCost += feed.Prepayment;
+                quote.lineItems.Add(new ServiceLineItem("SettlementServices.Stabling.Prepayment", feed.Prepayment));
             }
 
             if (includeInputPlan) inputPlan = new ServiceInputPlan { stockConsumed = stockConsumed, playerSuppliedConsumed = playerSuppliedConsumed, specialStockReservations = specialStockReservations };
@@ -250,14 +275,15 @@ namespace Settlement_Services.Framework
         private static SettlementServiceQuote AggregateQuotes(SettlementServiceDef def, SettlementServiceRequest request, List<SettlementServiceRequest> units, List<SettlementServiceQuote> unitQuotes, List<ServiceUnitQuote> unitQuoteDtos)
         {
             var mergedLineItems = new List<ServiceLineItem>();
-            int totalCost = 0;
-            int duration = 0;
+            long totalCost = 0;
+            long duration = 0;
             bool sumDuration = def.EffectiveBatchMode == ServiceBatchMode.Quantity;
 
             foreach (SettlementServiceQuote unitQuote in unitQuotes)
             {
                 totalCost += unitQuote.totalCost;
-                duration = sumDuration ? duration + unitQuote.expectedDurationTicks : Mathf.Max(duration, unitQuote.expectedDurationTicks);
+                duration = sumDuration ? duration + unitQuote.expectedDurationTicks : System.Math.Max(duration, unitQuote.expectedDurationTicks);
+                if (totalCost > int.MaxValue || duration > int.MaxValue) return null;
 
                 foreach (ServiceLineItem lineItem in unitQuote.lineItems)
                 {
@@ -270,11 +296,11 @@ namespace Settlement_Services.Framework
             return new SettlementServiceQuote
             {
                 lineItems = mergedLineItems,
-                totalCost = totalCost,
+                totalCost = (int)totalCost,
                 selectedTierKey = request.selectedTierKey,
-                expectedDurationTicks = duration,
+                expectedDurationTicks = (int)duration,
                 unitCount = units.Count,
-                unitPrice = units.Count > 0 ? Mathf.RoundToInt(totalCost / (float)units.Count) : totalCost,
+                unitPrice = units.Count > 0 ? (int)System.Math.Round(totalCost / (double)units.Count) : (int)totalCost,
                 perUnitQuotes = unitQuoteDtos,
             };
         }

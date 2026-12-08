@@ -74,6 +74,17 @@ namespace Settlement_Services.UI
             float availableHeight = inRect.height - capacityStripHeight;
 
             float bodyTop = HeaderHeight + HeaderGutter;
+            int feedDebt = SettlementServicesWorldComponent.Current.StableDebtFor(contextTemplate.settlement.ID);
+            if (feedDebt > 0)
+            {
+                Rect debtRect = new Rect(0f, bodyTop, inRect.width, Text.LineHeight + 8f);
+                Widgets.Label(new Rect(debtRect.x, debtRect.y, debtRect.width - 156f, debtRect.height),
+                    "SettlementServices.Stabling.Debt".Translate(contextTemplate.settlement.LabelCap, feedDebt));
+                if (contextTemplate.caravan != null && Widgets.ButtonText(new Rect(debtRect.xMax - 150f, debtRect.y, 150f, debtRect.height),
+                    "SettlementServices.Stabling.PayDebt".Translate()))
+                    SettlementServicesWorldComponent.Current.PayStableDebt(contextTemplate.settlement, contextTemplate.caravan);
+                bodyTop = debtRect.yMax + HeaderGutter;
+            }
             if (boardPresenter == null)
             {
                 DrawServicesBody(new Rect(0f, bodyTop, inRect.width, availableHeight - bodyTop));

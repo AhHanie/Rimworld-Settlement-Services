@@ -43,7 +43,11 @@ namespace Settlement_Services.Framework.Custody
 
         private static readonly Dictionary<int, CaravanCustodyCargoTransfer> pendingCargoTransfers = new Dictionary<int, CaravanCustodyCargoTransfer>();
 
-        public static bool TryTakeCustody(ServiceJobContext ctx, Caravan caravan, out string errorKey)
+        public static bool TryTakeCustody(ServiceJobContext ctx, Caravan caravan, out string errorKey) =>
+            TryTakeCustody(ctx, caravan, null, null, null, out errorKey);
+
+        internal static bool TryTakeCustody(ServiceJobContext ctx, Caravan caravan, StableBookingRecord booking,
+            IReadOnlyCollection<Pawn> stableAnimals, Dictionary<Thing, ThingOwner> itemOrigins, out string errorKey)
         {
             if (!ValidateTargets(ctx, caravan, out errorKey)) return false;
 
@@ -51,11 +55,12 @@ namespace Settlement_Services.Framework.Custody
             if (targets.Count == 0) return true;
 
             List<Pawn> departing = targets.Select(t => t?.liveThing as Pawn).Where(p => p != null).ToList();
+            if (stableAnimals != null) departing.AddRange(stableAnimals);
             Settlement intendedSettlement = ctx.Job.requestChannel == RequestChannel.InPerson ? ctx.ResolveSettlement() : null;
             ParkedVehicleCaravanGuard parkedCaravan = ParkedVehicleCaravanGuard.Capture(caravan, departing, intendedSettlement);
             CaravanCustodyCargoTransfer cargo = CaravanCustodyCargoTransfer.Empty;
             if (departing.Count > 0 && !CaravanCustodyCargoTransfer.TryPrepare(caravan, departing, out cargo, out errorKey,
-                intendedSettlement, allowVehicleParking: intendedSettlement != null)) return false;
+                intendedSettlement, allowVehicleParking: intendedSettlement != null, keepInventory: stableAnimals)) return false;
 
             Caravan currentCaravan = caravan;
             var detached = new List<TargetSnapshot>();
@@ -63,38 +68,47 @@ namespace Settlement_Services.Framework.Custody
             foreach (TargetSnapshot target in targets)
             {
                 Thing thing = target.liveThing;
-                if (thing is Pawn pawn)
+                bool taken;
+                try
                 {
-                    if (!TryDetachPawn(ctx, ref currentCaravan, pawn, out errorKey))
+                    if (thing is Pawn pawn) taken = TryDetachPawn(ctx, ref currentCaravan, pawn, out errorKey);
+                    else
                     {
-                        RevertDetachedTargets(ctx, detached, currentCaravan);
-                        cargo.Rollback();
-                        return false;
+                        if (itemOrigins != null) itemOrigins[thing] = thing.holdingOwner;
+                        taken = TryDetachItem(ctx, thing, out errorKey);
                     }
                 }
-                else
+                catch (Exception ex) when (booking != null)
                 {
-                    if (!TryDetachItem(ctx, thing, out errorKey))
-                    {
-                        RevertDetachedTargets(ctx, detached, currentCaravan);
-                        cargo.Rollback();
-                        return false;
-                    }
+                    SupportLog.Warning($"Job {ctx.Job.jobId} could not detach {thing}: {ex}");
+                    taken = false;
+                    errorKey = "SettlementServices.Error.TargetCouldNotBeDetached";
                 }
 
+                if (!taken)
+                {
+                    if (booking != null && !thing.Destroyed && (thing.holdingOwner == null || ctx.Domain.IsInItemCustody(thing)))
+                        detached.Add(target);
+                    RevertDetachedTargets(ctx, detached, currentCaravan, booking, itemOrigins);
+                    cargo.Rollback();
+                    return false;
+                }
                 detached.Add(target);
             }
 
-            if (!parkedCaravan.IsIntact(currentCaravan))
+            bool admitted = booking == null || SettlementServicesWorldComponent.TryAdmitStableAnimals(booking, currentCaravan, stableAnimals);
+            if (!admitted || !parkedCaravan.IsIntact(currentCaravan))
             {
-                SupportLog.Error($"Job {ctx.Job.jobId}: the parked vehicle caravan changed while taking custody; restoring the targets.");
-                RevertDetachedTargets(ctx, detached, currentCaravan);
+                SupportLog.Error($"Job {ctx.Job.jobId}: the caravan could not be verified after detaching custody targets; restoring the targets.");
+                Caravan receiver = RevertDetachedTargets(ctx, detached, currentCaravan, booking, itemOrigins);
+                if (booking != null) ctx.Domain.RollbackStabling(booking.JobId, receiver ?? currentCaravan);
                 cargo.Rollback();
                 errorKey = "SettlementServices.Error.TargetCouldNotBeDetached";
                 return false;
             }
 
-            if (currentCaravan != null && !currentCaravan.Destroyed && currentCaravan.PawnsListForReading.Count == 0) currentCaravan.Destroy();
+            if (booking == null && currentCaravan != null && !currentCaravan.Destroyed
+                && currentCaravan.PawnsListForReading.Count == 0) currentCaravan.Destroy();
 
             if (currentCaravan != caravan) ctx.Domain.UpdateJobRequesterCaravan(ctx.Job.jobId, currentCaravan);
 
@@ -179,29 +193,42 @@ namespace Settlement_Services.Framework.Custody
             if (Find.WorldPawns.Contains(pawn)) Find.WorldPawns.RemovePawn(pawn);
         }
 
-        private static void RevertDetachedTargets(ServiceJobContext ctx, List<TargetSnapshot> detached, Caravan currentCaravan)
+        private static Caravan RevertDetachedTargets(ServiceJobContext ctx, List<TargetSnapshot> detached, Caravan currentCaravan,
+            StableBookingRecord booking, Dictionary<Thing, ThingOwner> itemOrigins)
         {
-            ReturnTargets(ctx, detached, currentCaravan, allowCreatingCaravan: true, out _);
+            bool returned = ReturnTargets(ctx, detached, currentCaravan, allowCreatingCaravan: true, out Caravan receiver, itemOrigins);
+            if (booking != null)
+            {
+                if (receiver != null && receiver.ID != ctx.Job.requesterCaravanId)
+                    ctx.Domain.UpdateJobRequesterCaravan(ctx.Job.jobId, receiver);
+                if (!returned) ctx.Job.targetInCustody = true;
+            }
+            return receiver;
         }
 
-        public static void ReturnCustody(ServiceJobContext ctx, Caravan caravan)
+        public static void ReturnCustody(ServiceJobContext ctx, Caravan caravan) => ReturnCustody(ctx, caravan, null);
+
+        internal static void ReturnCustody(ServiceJobContext ctx, Caravan caravan, Dictionary<Thing, ThingOwner> itemOrigins)
         {
             ServiceJobRecord job = ctx.Job;
             if (!job.targetInCustody) return;
 
-            bool allReturned = ReturnTargets(ctx, job.Targets, caravan, allowCreatingCaravan: true, out _);
+            bool allReturned = ReturnTargets(ctx, job.Targets, caravan, allowCreatingCaravan: true, out Caravan receiver, itemOrigins);
+            if (receiver != null && receiver.ID != job.requesterCaravanId && ctx.Domain.StableBookingFor(job.jobId) != null)
+                ctx.Domain.UpdateJobRequesterCaravan(job.jobId, receiver);
             if (allReturned) job.targetInCustody = false;
             else SupportLog.Error($"Job {job.jobId}: could not verify every custody target's return to its caravan; leaving the job recoverable instead of losing it.");
         }
 
-        private static bool ReturnTargets(ServiceJobContext ctx, IEnumerable<TargetSnapshot> snapshots, Caravan caravan, bool allowCreatingCaravan, out Caravan finalCaravan)
+        private static bool ReturnTargets(ServiceJobContext ctx, IEnumerable<TargetSnapshot> snapshots, Caravan caravan,
+            bool allowCreatingCaravan, out Caravan finalCaravan, Dictionary<Thing, ThingOwner> itemOrigins = null)
         {
             List<Thing> things = snapshots.Select(t => t?.liveThing).Where(RequiresReturn).ToList();
             List<Pawn> pawns = things.OfType<Pawn>().ToList();
             Caravan current = ResolveReturnCaravan(ctx, caravan, pawns, allowCreatingCaravan);
             bool allReturned = true;
 
-            foreach (Pawn pawn in pawns)
+            foreach (Pawn pawn in pawns.OrderByDescending(p => CaravanOwnershipRules.IsCapableOwner(p, Faction.OfPlayer)))
             {
                 if (current != null && TryReturnPawnToCaravan(ctx, current, pawn, out Caravan updated)) current = updated;
                 else allReturned = false;
@@ -209,6 +236,14 @@ namespace Settlement_Services.Framework.Custody
 
             foreach (Thing item in things.Where(t => !(t is Pawn)))
             {
+                if (itemOrigins != null && itemOrigins.TryGetValue(item, out ThingOwner origin)
+                    && origin?.Owner is Pawn_InventoryTracker tracker && !tracker.pawn.Destroyed)
+                {
+                    if (item.holdingOwner == origin) continue;
+                    if (ctx.Domain.IsInItemCustody(item) && item.holdingOwner.TryTransferToContainer(item, origin,
+                        item.stackCount, canMergeWithExistingStacks: false) == item.stackCount) continue;
+                    if (item.holdingOwner == null && origin.TryAdd(item, canMergeWithExistingStacks: false)) continue;
+                }
                 if (current != null && TryReturnItem(item, current)) continue;
                 allReturned = false;
             }
@@ -307,8 +342,13 @@ namespace Settlement_Services.Framework.Custody
             }
         }
 
-        public static bool TryCreateRecoveryCaravanAndCollectAll(SettlementServicesWorldComponent domain, List<ServiceJobRecord> jobs, PlanetTile tile)
+        public static bool TryCreateRecoveryCaravanAndCollectAll(SettlementServicesWorldComponent domain, List<ServiceJobRecord> jobs, PlanetTile tile) =>
+            TryCreateRecoveryCaravanAndCollectAll(domain, jobs, tile, out _);
+
+        internal static bool TryCreateRecoveryCaravanAndCollectAll(SettlementServicesWorldComponent domain, List<ServiceJobRecord> jobs,
+            PlanetTile tile, out Caravan receiver)
         {
+            receiver = null;
             if (!tile.Valid || !tile.LayerDef.canFormCaravans) return false;
 
             var pawns = new List<(ServiceJobRecord job, Pawn pawn)>();
@@ -351,6 +391,7 @@ namespace Settlement_Services.Framework.Custody
                 job.results.Clear();
             }
 
+            receiver = caravan;
             return true;
         }
 

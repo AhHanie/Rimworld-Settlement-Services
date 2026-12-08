@@ -31,7 +31,8 @@ namespace Settlement_Services.Framework.Custody
         internal static CaravanCustodyCargoTransfer Empty => new CaravanCustodyCargoTransfer(null) { finished = true };
 
         internal static bool TryPrepare(Caravan caravan, IReadOnlyCollection<Pawn> departing, out CaravanCustodyCargoTransfer transfer,
-            out string errorKey, Settlement intendedSettlement = null, bool allowVehicleParking = false)
+            out string errorKey, Settlement intendedSettlement = null, bool allowVehicleParking = false,
+            IReadOnlyCollection<Pawn> keepInventory = null)
         {
             transfer = new CaravanCustodyCargoTransfer(caravan);
             errorKey = CaravanOwnershipRules.GetDepartureBlockKey(caravan, departing, intendedSettlement, allowVehicleParking);
@@ -45,6 +46,7 @@ namespace Settlement_Services.Framework.Custody
             var planned = new List<(Pawn from, Thing thing)>();
             foreach (Pawn donor in departing)
             {
+                if (keepInventory?.Contains(donor) == true) continue;
                 ThingOwner<Thing> inventory = donor?.inventory?.innerContainer;
                 if (inventory == null || inventory.Count == 0) continue;
 

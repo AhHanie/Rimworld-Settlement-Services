@@ -71,6 +71,7 @@ namespace Settlement_Services.Domain.Reconciliation
                 }
             }
 
+            component.ReconcileStabling();
             failedJobs += DetectAndHandleMissingProviders(component);
             RecoverCompletedCustodyPawns(component);
             ReconcileHiringTransits(component);
@@ -155,6 +156,7 @@ namespace Settlement_Services.Domain.Reconciliation
                 if (pawns.Count == 0 || pawns.Any(p => p.GetCaravan() != null)) continue;
 
                 if (!ServicePawnCaravanReturn.TryReturnCompletedPawn(new ServiceJobContext(component, job))) continue;
+                component.FinishStablingService(job);
                 if (!job.targetInCustody && job.results.NullOrEmpty())
                     component.TryTransition(job.jobId, ServiceJobStatus.Collected);
             }
@@ -184,10 +186,9 @@ namespace Settlement_Services.Domain.Reconciliation
         public static int DetectAndHandleMissingProviders(SettlementServicesWorldComponent component)
         {
             List<ServiceJobRecord> unresolved = component.AllJobs.Where(j => !ServiceJobStatusMachine.IsTerminal(j.status)).ToList();
-            if (unresolved.Count == 0) return 0;
-
             int affected = 0;
-            foreach (int settlementWorldObjectId in unresolved.Select(j => j.settlementWorldObjectId).Distinct().ToList())
+            foreach (int settlementWorldObjectId in unresolved.Select(j => j.settlementWorldObjectId)
+                .Concat(component.StableProviderIds).Distinct().ToList())
             {
                 Settlement settlement = WorldObjectLookup.ResolveSettlement(settlementWorldObjectId);
                 if (settlement != null)

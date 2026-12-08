@@ -14,6 +14,7 @@ using Settlement_Services.Framework.Dto;
 using Settlement_Services.Framework.Events;
 using Settlement_Services.Framework.Payment;
 using Settlement_Services.Framework.Pricing;
+using Settlement_Services.Framework.Stabling;
 using Settlement_Services.Framework.Validation;
 using Settlement_Services.Framework.Workers;
 using Settlement_Services.Framework.Workers.Results;
@@ -25,7 +26,7 @@ namespace Settlement_Services.Framework
         public static SettlementServiceQuote RequestQuote(SettlementServiceRequest request, SettlementServiceDef def)
         {
             if (!ServiceBatchPlanner.TryBuildBatchQuote(def, request, out SettlementServiceQuote quote, out string errorKey))
-                return SettlementServiceQuote.Invalid(errorKey);
+                return quote ?? SettlementServiceQuote.Invalid(errorKey);
             return quote;
         }
 
@@ -83,6 +84,15 @@ namespace Settlement_Services.Framework
                 return false;
             }
 
+            if (!StableFeedQuote.Matches(quote, plan.Quote)
+                || (plan.Quote.Stabling != null && (job.settlementWorldObjectId != request.settlement.ID
+                    || job.requesterCaravanId != request.negotiator?.GetCaravan()?.ID
+                    || !job.Targets.Select(target => target.liveThing).SequenceEqual(request.targets.Select(target => target.thing)))))
+            {
+                job.lastErrorKey = StableFeedQuote.ChangedKey;
+                return false;
+            }
+
             IServicePaymentProvider provider = ResolvePaymentProvider(job.requestChannel);
             bool barter = payment != null && payment.IsBarter;
             ServiceBarterBundle barterBundle = null;
@@ -111,7 +121,7 @@ namespace Settlement_Services.Framework
                     return false;
                 }
 
-                if (!ServiceBarterTransaction.TryTake(payment, request, plan.Quote.totalCost, plan.InputPlan.playerSuppliedConsumed, out barterBundle, out barterValue, out string barterErrorKey))
+                if (!ServiceBarterTransaction.TryTake(payment, request, plan.Quote.BaseCost, plan.InputPlan.playerSuppliedConsumed, out barterBundle, out barterValue, out string barterErrorKey))
                 {
                     job.lastErrorKey = barterErrorKey;
                     return false;
@@ -122,18 +132,6 @@ namespace Settlement_Services.Framework
                 job.lastErrorKey = priceChangedErrorKey;
                 return false;
             }
-            else if (!provider.TryDebit(plan.Quote.totalCost, request, out string payErrorKey))
-            {
-                job.lastErrorKey = payErrorKey;
-                return false;
-            }
-
-            void ReturnPayment()
-            {
-                if (barter) ServiceBarterTransaction.Restore(barterBundle, request);
-                else provider.Refund(plan.Quote.totalCost, new ServiceJobContext(domain, job));
-            }
-
             foreach (ThingDefCountClass stockItem in plan.InputPlan.stockConsumed)
                 domain.Reserve(jobId, stockItem.thingDef.defName, stockItem.count);
 
@@ -141,13 +139,40 @@ namespace Settlement_Services.Framework
                 domain.Reserve(jobId, reservation.stockKey, reservation.amount);
 
             Caravan caravan = request.negotiator?.GetCaravan();
-            if (!plan.InputPlan.playerSuppliedConsumed.NullOrEmpty()
-                && !CaravanInventoryTransfer.TryConsume(caravan, plan.InputPlan.playerSuppliedConsumed, out string consumeErrorKey))
+            List<ServiceBarterHold> materialHolds = null;
+            bool silverTaken = false;
+            int silverDue = barter ? plan.Quote.stableFeedPrepayment : plan.Quote.totalCost;
+
+            bool Unwind(string errorKey, bool barterAlreadyRestored = false)
             {
                 domain.ReleaseAllReservations(jobId);
-                ReturnPayment();
-                job.lastErrorKey = consumeErrorKey;
+                domain.DiscardUnpaidStabling(jobId);
+                if (materialHolds != null) ServiceBarterTransaction.RestoreHolds(materialHolds, request);
+                if (silverTaken) provider.Refund(silverDue, new ServiceJobContext(domain, job));
+                if (barter && !barterAlreadyRestored) ServiceBarterTransaction.Restore(barterBundle, request);
+                if (job.status == ServiceJobStatus.Reserved)
+                {
+                    domain.FreezeConsumedPlayerSuppliedInputs(jobId, null);
+                    domain.TryTransition(jobId, ServiceJobStatus.Cancelled);
+                }
+                job.lastErrorKey = errorKey;
                 return false;
+            }
+
+            if (plan.Quote.Stabling != null && !domain.TryReserveStabling(job, request.settlement, plan.Quote.expectedDurationTicks, plan.Quote.Stabling))
+                return Unwind(StableFeedQuote.ShortageKey);
+
+            if (!plan.InputPlan.playerSuppliedConsumed.NullOrEmpty())
+            {
+                if (!ServiceBarterTransaction.TryHoldMaterials(caravan, request, plan.InputPlan.playerSuppliedConsumed,
+                    out materialHolds, out string consumeErrorKey))
+                    return Unwind(consumeErrorKey);
+            }
+
+            if (!barter || silverDue > 0)
+            {
+                if (!provider.TryDebit(silverDue, request, out string payErrorKey)) return Unwind(payErrorKey);
+                silverTaken = silverDue > 0;
             }
 
             if (domain.TryTransition(jobId, ServiceJobStatus.Reserved))
@@ -166,28 +191,14 @@ namespace Settlement_Services.Framework
                 domain.FreezeConsumedPlayerSuppliedInputs(jobId, plan.InputPlan.playerSuppliedConsumed);
 
                 if (barter && !ServiceBarterTransaction.TryComplete(barterBundle, request, out string bundleErrorKey))
-                {
-                    AbortReservedJob(domain, job, plan.InputPlan.playerSuppliedConsumed, caravan);
-                    job.lastErrorKey = bundleErrorKey;
-                    return false;
-                }
+                    return Unwind(bundleErrorKey, barterAlreadyRestored: true);
 
+                if (materialHolds != null) ServiceBarterTransaction.CommitHolds(materialHolds);
                 domain.FreezePayment(jobId, barter ? ServicePaymentKind.Barter : ServicePaymentKind.Silver, (float)barterValue);
                 return true;
             }
 
-            domain.ReleaseAllReservations(jobId);
-            if (!plan.InputPlan.playerSuppliedConsumed.NullOrEmpty()) CaravanInventoryTransfer.Refund(caravan, plan.InputPlan.playerSuppliedConsumed);
-            ReturnPayment();
-            return false;
-        }
-
-        private static void AbortReservedJob(SettlementServicesWorldComponent domain, ServiceJobRecord job, List<ThingDefCountClass> consumedInputs, Caravan caravan)
-        {
-            domain.ReleaseAllReservations(job.jobId);
-            if (!consumedInputs.NullOrEmpty()) CaravanInventoryTransfer.Refund(caravan, consumedInputs);
-            domain.FreezeConsumedPlayerSuppliedInputs(job.jobId, null);
-            domain.TryTransition(job.jobId, ServiceJobStatus.Cancelled);
+            return Unwind("SettlementServices.Message.RequestFailed");
         }
 
         public static bool StartJob(int jobId)
@@ -197,7 +208,11 @@ namespace Settlement_Services.Framework
             if (job == null || job.status != ServiceJobStatus.Reserved) return false;
 
             SettlementServiceDef def = DefDatabase<SettlementServiceDef>.GetNamedSilentFail(job.serviceDefName);
-            if (def == null) return false;
+            if (def == null)
+            {
+                FailJob(domain, jobId, "SettlementServices.Error.ServiceNoLongerExists");
+                return false;
+            }
 
             Settlement settlement = WorldObjectLookup.ResolveSettlement(job.settlementWorldObjectId);
             string compatibilityBlockReason = SettlementServicesCompatibilityRegistry.GetRequestBlockReason(settlement);
@@ -209,6 +224,15 @@ namespace Settlement_Services.Framework
 
             var ctx = new ServiceJobContext(domain, job);
             Caravan caravan = ResolveRequesterCaravan(job);
+            StableBookingRecord stable = domain.StableBookingFor(jobId);
+            List<Pawn> stableAnimals = null;
+            var itemOrigins = stable != null ? new Dictionary<Thing, ThingOwner>() : null;
+            if (stable != null && (!def.Worker.RequiresTargetCustody || job.Targets.Count == 0
+                || !domain.TryValidateStableStart(stable, job, caravan, settlement, out stableAnimals, out compatibilityBlockReason)))
+            {
+                FailJob(domain, jobId, compatibilityBlockReason ?? StableDeparture.InvalidSelectionKey);
+                return false;
+            }
 
             if (!TargetCustodyService.ValidateTargets(ctx, caravan, out string validationErrorKey))
             {
@@ -218,7 +242,7 @@ namespace Settlement_Services.Framework
 
             if (def.Worker.RequiresTargetCustody)
             {
-                if (!TargetCustodyService.TryTakeCustody(ctx, caravan, out string custodyErrorKey))
+                if (!TargetCustodyService.TryTakeCustody(ctx, caravan, stable, stableAnimals, itemOrigins, out string custodyErrorKey))
                 {
                     FailJob(domain, jobId, custodyErrorKey);
                     return false;
@@ -228,36 +252,45 @@ namespace Settlement_Services.Framework
             }
 
             List<TargetSnapshot> targets = job.Targets.ToList();
-            ServiceStartResult result = ServiceStartResult.Ok;
-            if (targets.Count > 0)
+            ServiceStartResult result;
+            try
             {
-                for (int i = 0; i < targets.Count; i++)
-                {
-                    result = def.Worker.Start(ctx.ForTarget(targets[i], i));
-                    if (!result.Success) break;
-                }
+                result = StartUnits(def, ctx, targets);
             }
-            else
+            catch (System.Exception ex) when (stable != null)
             {
-                result = def.Worker.Start(ctx);
+                SupportLog.Error($"Job {jobId} could not start with stabled animals: {ex}");
+                RollbackStart(domain, def, ctx, caravan, itemOrigins);
+                FailJob(domain, jobId, "SettlementServices.Message.RequestFailed");
+                return false;
             }
 
             if (!result.Success)
             {
-                TargetCustodyService.ReturnCustody(ctx, caravan);
-                TargetCustodyService.RollbackCargoTransfer(job);
+                RollbackStart(domain, def, ctx, caravan, itemOrigins);
                 FailJob(domain, jobId, result.ErrorKey);
                 return false;
             }
 
-            if (!domain.TryTransition(jobId, ServiceJobStatus.Active))
+            if ((stable != null && stableAnimals.Any(pawn => pawn.Destroyed || pawn.Dead || pawn.holdingOwner != stable.Animals
+                || !stable.Animals.Contains(pawn))) || !domain.TryTransition(jobId, ServiceJobStatus.Active))
             {
-                TargetCustodyService.ReturnCustody(ctx, caravan);
-                TargetCustodyService.RollbackCargoTransfer(job);
+                RollbackStart(domain, def, ctx, caravan, itemOrigins);
+                if (stable != null) FailJob(domain, jobId, "SettlementServices.Message.RequestFailed");
                 return false;
             }
 
             TargetCustodyService.CommitCargoTransfer(jobId);
+            if (stable != null)
+            {
+                stable.StartTick = stable.AccountedTick = Find.TickManager.TicksGame;
+                if (caravan != null && !caravan.Destroyed)
+                {
+                    if (caravan.PawnsListForReading.Count == 0) caravan.Destroy();
+                    else if (caravan.MassUsage > caravan.MassCapacity)
+                        Messages.Message("SettlementServices.Stabling.Overburdened".Translate(), caravan, MessageTypeDefOf.CautionInput, historical: false);
+                }
+            }
 
             foreach (string thingDefName in domain.ReservationsForJob(jobId).Select(r => r.stockThingDefName).ToList())
                 domain.ConsumeReservedStock(jobId, thingDefName);
@@ -270,6 +303,30 @@ namespace Settlement_Services.Framework
 
             if (duration <= 0) SettlementServiceJobScheduler.CompleteJob(domain, def, job, ctx);
             return true;
+        }
+
+        private static ServiceStartResult StartUnits(SettlementServiceDef def, ServiceJobContext ctx, List<TargetSnapshot> targets)
+        {
+            if (targets.Count == 0) return def.Worker.Start(ctx);
+            for (int i = 0; i < targets.Count; i++)
+            {
+                ServiceStartResult result = def.Worker.Start(ctx.ForTarget(targets[i], i));
+                if (!result.Success) return result;
+            }
+            return ServiceStartResult.Ok;
+        }
+
+        private static void RollbackStart(SettlementServicesWorldComponent domain, SettlementServiceDef def, ServiceJobContext ctx,
+            Caravan caravan, Dictionary<Thing, ThingOwner> itemOrigins)
+        {
+            if (itemOrigins != null)
+            {
+                try { def.Worker.OnJobTerminating(ctx); }
+                catch (System.Exception ex) { SupportLog.Warning($"Job {ctx.Job.jobId} could not unwind worker state: {ex}"); }
+            }
+            TargetCustodyService.ReturnCustody(ctx, caravan, itemOrigins);
+            domain.RollbackStabling(ctx.Job.jobId, ResolveRequesterCaravan(ctx.Job) ?? caravan);
+            TargetCustodyService.RollbackCargoTransfer(ctx.Job);
         }
 
         private static int SelectEventTargetIndex(List<TargetSnapshot> targets)
@@ -347,6 +404,7 @@ namespace Settlement_Services.Framework
 
             domain.ReleaseAllReservations(jobId);
             ApplyCancelDisposition(domain, job, result);
+            FinishInterruptedStabling(domain, ctx, result.TargetDisposition == ServiceTargetDisposition.Return);
             RouteToTerminalOrCollectible(domain, job, "SettlementServices.Error.CancelledByPlayer", ServiceJobStatus.Cancelled);
         }
 
@@ -381,12 +439,14 @@ namespace Settlement_Services.Framework
             if (result.TargetDisposition != ServiceTargetDisposition.Return)
             {
                 ApplyCancelDisposition(domain, job, result);
+                domain.FinishStablingService(job, autoReturn: false);
                 RouteToTerminalOrCollectible(domain, job, "SettlementServices.Error.LeftEarlyByPlayer", ServiceJobStatus.Cancelled);
                 return true;
             }
 
             Caravan caravan = ResolveRequesterCaravan(job);
             TargetCustodyService.ReturnCustody(ctx, caravan);
+            domain.FinishStablingService(job);
 
             RouteLeftEarly(domain, job);
             return true;
@@ -431,9 +491,25 @@ namespace Settlement_Services.Framework
             NotifyWorkerJobTerminating(domain, job);
             RefundConsumedPlayerSuppliedInputsIfApplicable(domain, job, errorKey);
             ApplyRefundAndReleaseReservations(domain, job, refundFraction);
+            FinishInterruptedStabling(domain, new ServiceJobContext(domain, job), autoReturn: !job.executionCommitted);
 
             bool neverReserved = job.status == ServiceJobStatus.Drafted || job.status == ServiceJobStatus.Quoted;
             RouteToTerminalOrCollectible(domain, job, errorKey, neverReserved ? ServiceJobStatus.Cancelled : ServiceJobStatus.Failed);
+        }
+
+        private static void FinishInterruptedStabling(SettlementServicesWorldComponent domain, ServiceJobContext ctx, bool autoReturn)
+        {
+            if (domain.StableBookingFor(ctx.Job.jobId) == null) return;
+            Caravan receiver = null;
+            Settlement provider = ctx.ResolveSettlement();
+            if (autoReturn)
+            {
+                if (provider?.Faction?.HostileTo(Faction.OfPlayer) == true)
+                    TargetCustodyService.TryCreateRecoveryCaravanAndCollectAll(domain, new List<ServiceJobRecord> { ctx.Job },
+                        provider.Tile, out receiver);
+                else ServicePawnCaravanReturn.TryReturnCompletedPawn(ctx);
+            }
+            domain.FinishStablingService(ctx.Job, receiver, autoReturn);
         }
 
         private static void NotifyWorkerJobTerminating(SettlementServicesWorldComponent domain, ServiceJobRecord job)
@@ -470,7 +546,11 @@ namespace Settlement_Services.Framework
             List<ServiceJobRecord> affectedJobs = domain.JobsForSettlement(settlementWorldObjectId)
                 .Where(j => !ServiceJobStatusMachine.IsTerminal(j.status))
                 .ToList();
-            if (affectedJobs.Count == 0) return;
+            if (affectedJobs.Count == 0)
+            {
+                domain.RecoverStablingAt(settlementWorldObjectId);
+                return;
+            }
 
             List<ServiceJobRecord> custodyJobs = affectedJobs.Where(j => j.targetInCustody || !j.results.NullOrEmpty()).ToList();
             List<ServiceJobRecord> emptyJobs = affectedJobs.Where(j => !custodyJobs.Contains(j)).ToList();
@@ -487,10 +567,11 @@ namespace Settlement_Services.Framework
                 else ApplyRefundAndReleaseReservations(domain, job);
             }
 
+            Caravan recoveryCaravan = null;
             if (custodyJobs.Count > 0)
             {
                 PlanetTile tile = settlementTile.Valid ? settlementTile : custodyJobs[0].settlementTile;
-                bool recovered = TargetCustodyService.TryCreateRecoveryCaravanAndCollectAll(domain, custodyJobs, tile);
+                bool recovered = TargetCustodyService.TryCreateRecoveryCaravanAndCollectAll(domain, custodyJobs, tile, out recoveryCaravan);
 
                 foreach (ServiceJobRecord job in custodyJobs)
                 {
@@ -503,6 +584,7 @@ namespace Settlement_Services.Framework
                 if (recovered) SettlementServiceNotifier.NotifyRecoveryCaravanCreated(custodyJobs[0]);
                 else SettlementServiceNotifier.NotifyDeliveredHome(custodyJobs[0]);
             }
+            domain.RecoverStablingAt(settlementWorldObjectId, recoveryCaravan);
 
             foreach (ServiceJobRecord job in emptyJobs)
             {

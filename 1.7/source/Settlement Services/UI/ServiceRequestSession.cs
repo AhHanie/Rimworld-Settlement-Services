@@ -20,6 +20,7 @@ namespace Settlement_Services.UI
 
         public SettlementServiceDef def;
         public readonly List<Thing> targets = new List<Thing>();
+        public readonly HashSet<Pawn> stableAnimals = new HashSet<Pawn>();
         private readonly List<List<string>> targetOptionKeys = new List<List<string>>();
         public int quantity = 1;
         public string selectedTierKey;
@@ -56,6 +57,7 @@ namespace Settlement_Services.UI
         public void AddTarget(Thing thing)
         {
             targets.Add(thing);
+            if (thing is Pawn pawn) stableAnimals.Remove(pawn);
             targetOptionKeys.Add(new List<string>());
         }
 
@@ -63,6 +65,7 @@ namespace Settlement_Services.UI
         {
             if (index < 0 || index >= targets.Count) return;
             targets.RemoveAt(index);
+            if (targets.Count == 0) stableAnimals.Clear();
             if (index < targetOptionKeys.Count) targetOptionKeys.RemoveAt(index);
         }
 
@@ -82,6 +85,7 @@ namespace Settlement_Services.UI
                 channel = channel,
                 settlement = settlement,
                 targets = targets.Select(t => new ServiceTargetSelection { kind = kind, thing = t }).ToList(),
+                stableAnimals = stableAnimals.Where(p => !targets.Contains(p)).ToList(),
                 quantity = quantity,
                 playerSuppliedInputs = new List<ThingDefCountClass>(playerSuppliedInputs),
                 selectedTierKey = selectedTierKey,

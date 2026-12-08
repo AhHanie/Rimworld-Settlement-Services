@@ -14,6 +14,7 @@ namespace Settlement_Services.Framework.Dto
         public RequestChannel channel;
         public Settlement settlement;
         public List<ServiceTargetSelection> targets = new List<ServiceTargetSelection>();
+        public List<Pawn> stableAnimals = new List<Pawn>();
         public int quantity = 1;
         public List<ThingDefCountClass> playerSuppliedInputs = new List<ThingDefCountClass>();
 
@@ -113,6 +114,7 @@ namespace Settlement_Services.Framework.Dto
             channel = channel,
             settlement = settlement,
             targets = new List<ServiceTargetSelection>(targets),
+            stableAnimals = stableAnimals == null ? new List<Pawn>() : new List<Pawn>(stableAnimals),
             quantity = quantity,
             playerSuppliedInputs = new List<ThingDefCountClass>(playerSuppliedInputs),
             selectedTierKey = selectedTierKey,

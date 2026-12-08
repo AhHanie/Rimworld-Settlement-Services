@@ -98,7 +98,35 @@ namespace Settlement_Services.Framework.Payment
             return hold;
         }
 
-        private static void RestoreHolds(List<ServiceBarterHold> holds, SettlementServiceRequest request)
+        internal static bool TryHoldMaterials(Caravan caravan, SettlementServiceRequest request, List<ThingDefCountClass> required,
+            out List<ServiceBarterHold> holds, out string errorKey)
+        {
+            holds = new List<ServiceBarterHold>();
+            errorKey = "SettlementServices.Error.CaravanNoLongerExists";
+            if (caravan == null || caravan.Destroyed) return false;
+
+            var targets = new HashSet<Thing>(request.targets.Select(t => t.thing));
+            List<Thing> inventory = CaravanInventoryUtility.AllInventoryItems(caravan).Where(t => !targets.Contains(t)).ToList();
+            errorKey = "SettlementServices.Error.InsufficientPlayerSuppliedInput";
+            if (required.Any(item => inventory.Where(t => t.def == item.thingDef).Sum(t => (long)t.stackCount) < item.count))
+                return false;
+
+            foreach (ThingDefCountClass item in required)
+            {
+                int remaining = item.count;
+                foreach (Thing thing in inventory.Where(t => t.def == item.thingDef))
+                {
+                    if (remaining <= 0) break;
+                    int count = System.Math.Min(remaining, thing.stackCount);
+                    holds.Add(Hold(new ServicePaymentEntry(thing, count)));
+                    remaining -= count;
+                }
+            }
+            errorKey = null;
+            return true;
+        }
+
+        internal static void RestoreHolds(List<ServiceBarterHold> holds, SettlementServiceRequest request)
         {
             for (int i = holds.Count - 1; i >= 0; i--)
             {
@@ -205,13 +233,18 @@ namespace Settlement_Services.Framework.Payment
 
         private static void Commit(ServiceBarterBundle bundle)
         {
-            foreach (ServiceBarterHold hold in bundle.payerHolds)
-                if (hold.held != null && !hold.held.Destroyed) hold.held.Destroy();
+            CommitHolds(bundle.payerHolds);
 
             if (bundle.goodsHolds.Count > 0 && ModsConfig.IdeologyActive && bundle.goodsHolds.Any(h => h.held.GetInnerIfMinified().def.IsNaturalOrgan))
                 Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.TradedOrgan, bundle.negotiator.Named(HistoryEventArgsNames.Doer)));
 
             bundle.caravan?.RecacheInventory();
+        }
+
+        internal static void CommitHolds(List<ServiceBarterHold> holds)
+        {
+            foreach (ServiceBarterHold hold in holds)
+                if (hold.held != null && !hold.held.Destroyed) hold.held.Destroy();
         }
     }
 }

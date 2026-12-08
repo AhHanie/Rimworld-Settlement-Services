@@ -6,6 +6,7 @@ using Settlement_Services.Domain.Records;
 using Settlement_Services.Framework;
 using Settlement_Services.Framework.Dto;
 using Settlement_Services.Framework.Payment;
+using Settlement_Services.Framework.Stabling;
 using Settlement_Services.Framework.Workers.Results;
 using Settlement_Services.Services.Market;
 
@@ -14,7 +15,8 @@ namespace Settlement_Services.UI
     internal static class ServiceConfirmationFlow
     {
         public static void TryConfirm(ServiceRequestSession session, SettlementServiceQuote quote, Window dialogToClose) =>
-            ConfirmThen(session, () => TryConfirm(session, quote, dialogToClose, ServicePaymentSelection.Silver(), out _));
+            ConfirmThen(session, () => StableBookingUi.ConfirmThen(quote, barter: false,
+                () => TryConfirm(session, quote, dialogToClose, ServicePaymentSelection.Silver(), out _)));
 
         public static void ConfirmThen(ServiceRequestSession session, System.Action proceed)
         {
@@ -74,6 +76,9 @@ namespace Settlement_Services.UI
             SettlementServiceQuote freshQuote = SettlementServiceOrchestrator.RequestQuote(request, session.def);
             if (!freshQuote.IsValid)
                 return Reject(freshQuote.validationErrors.First(), out failureMessage);
+
+            if (!StableFeedQuote.Matches(quote, freshQuote))
+                return Reject(StableFeedQuote.ChangedKey, out failureMessage);
 
             if (freshQuote.totalCost != quote.totalCost)
             {

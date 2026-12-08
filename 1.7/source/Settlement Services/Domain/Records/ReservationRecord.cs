@@ -9,6 +9,7 @@ namespace Settlement_Services.Domain.Records
         public int amountReserved;
         public int reservedAtTick;
         public bool usesDynamicStock;
+        public bool stableFeed;
 
         public void ExposeData()
         {
@@ -17,6 +18,7 @@ namespace Settlement_Services.Domain.Records
             Scribe_Values.Look(ref amountReserved, "amountReserved");
             Scribe_Values.Look(ref reservedAtTick, "reservedAtTick");
             Scribe_Values.Look(ref usesDynamicStock, "usesDynamicStock");
+            Scribe_Values.Look(ref stableFeed, "stableFeed");
         }
     }
 }

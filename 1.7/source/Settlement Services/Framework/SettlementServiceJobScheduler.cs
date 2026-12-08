@@ -35,6 +35,13 @@ namespace Settlement_Services.Framework
                     continue;
                 }
 
+                if (domain.StableBookingFor(job.jobId) is StableBookingRecord booking && !booking.Settled
+                    && SettlementServicesCompatibilityRegistry.GetRequestBlockReason(settlement) is string block)
+                {
+                    SettlementServiceOrchestrator.FailJob(domain, job.jobId, block);
+                    continue;
+                }
+
                 IReadOnlyList<TargetSnapshot> targets = job.Targets;
                 ServiceTickResult result = ServiceTickResult.NoChange;
                 int tickTotalUnits = targets.Count > 0 ? targets.Count : 1;
@@ -164,9 +171,11 @@ namespace Settlement_Services.Framework
                 else { job.eventOutcome.presented = true; job.eventOutcome.applied = true; }
             }
 
-            if (ServicePodDeliveryService.TryDispatch(domain, job, ctx)) requiresCollection = false;
+            bool dispatched = ServicePodDeliveryService.TryDispatch(domain, job, ctx);
+            if (dispatched) requiresCollection = false;
 
             ServicePawnCaravanReturn.TryReturnCompletedPawn(ctx);
+            domain.FinishStablingService(job, autoReturn: !dispatched && !executionRequested);
 
             SettlementServicesCompatibilityRegistry.NotifyCompleted(new CompatibilityCompletionContext(domain, job));
 

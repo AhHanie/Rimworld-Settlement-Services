@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Verse;
+using Settlement_Services.Framework.Stabling;
 
 namespace Settlement_Services.Framework.Dto
 {
@@ -11,6 +12,8 @@ namespace Settlement_Services.Framework.Dto
         public int expectedDurationTicks;
         public int unitCount = 1;
         public int unitPrice;
+        public int stableFeedPrepayment;
+        internal StableFeedQuote Stabling;
 
         public int podCount;
         public int podDeliveryCost;
@@ -24,7 +27,7 @@ namespace Settlement_Services.Framework.Dto
 
         public bool IsValid => validationErrors.Count == 0;
 
-        public int BaseCost => totalCost - podDeliveryCost;
+        public int BaseCost => totalCost - podDeliveryCost - stableFeedPrepayment;
 
         public static SettlementServiceQuote Invalid(string errorKey)
         {
@@ -39,6 +42,7 @@ namespace Settlement_Services.Framework.Dto
             Scribe_Values.Look(ref expectedDurationTicks, "expectedDurationTicks");
             Scribe_Values.Look(ref unitCount, "unitCount", 1);
             Scribe_Values.Look(ref unitPrice, "unitPrice");
+            Scribe_Values.Look(ref stableFeedPrepayment, "stableFeedPrepayment");
             Scribe_Values.Look(ref podCount, "podCount");
             Scribe_Values.Look(ref podDeliveryCost, "podDeliveryCost");
             Scribe_Values.Look(ref podMassBound, "podMassBound");

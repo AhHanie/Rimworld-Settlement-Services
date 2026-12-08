@@ -9,6 +9,7 @@ using Settlement_Services.Domain;
 using Settlement_Services.Framework;
 using Settlement_Services.Framework.Dto;
 using Settlement_Services.Framework.Payment;
+using Settlement_Services.Framework.Stabling;
 
 namespace Settlement_Services.UI
 {
@@ -125,7 +126,7 @@ namespace Settlement_Services.UI
             bool payerOk = ServiceBarterValuation.TryTotal(state.payerEntries, out decimal offered);
             bool goodsOk = ServiceBarterValuation.TryTotal(state.goodsEntries, out decimal goodsValue);
             state.valuesOk = payerOk && goodsOk;
-            state.balance = new ServiceBarterBalance(offered, state.quote.IsValid ? state.quote.totalCost : 0, goodsValue);
+            state.balance = new ServiceBarterBalance(offered, state.quote.IsValid ? state.quote.BaseCost : 0, goodsValue);
             state.covers = state.quote.IsValid && state.valuesOk && !state.goodsStale && state.balance.Covers;
             return state;
         }
@@ -181,6 +182,12 @@ namespace Settlement_Services.UI
             DrawServiceRow(serviceRect, state);
 
             float panesTop = serviceRect.yMax + SectionGap;
+            if (state.quote.Stabling != null && state.quote.IsValid)
+            {
+                Widgets.Label(new Rect(inRect.x, panesTop, inRect.width, LineHeight),
+                    "SettlementServices.Stabling.BarterPrepayment".Translate(state.quote.stableFeedPrepayment));
+                panesTop += LineHeight + SectionGap;
+            }
             Rect panes = new Rect(inRect.x, panesTop, inRect.width, Mathf.Max(80f, inRect.yMax - bottomHeight - panesTop));
 
             string offerTitle = "SettlementServices.Label.BarterOfferPane".Translate();
@@ -219,7 +226,7 @@ namespace Settlement_Services.UI
             Widgets.DrawLightHighlight(rect);
             Text.Anchor = TextAnchor.MiddleLeft;
             Rect labelRect = new Rect(rect.x + 6f, rect.y, rect.width - 12f, rect.height);
-            string price = state.quote.IsValid ? ServiceBarterValuation.Format(state.quote.totalCost) : "—";
+            string price = state.quote.IsValid ? ServiceBarterValuation.Format(state.quote.BaseCost) : "-";
             Widgets.Label(labelRect, "SettlementServices.Label.BarterServiceLine".Translate(session.def.LabelCap, price));
             Text.Anchor = TextAnchor.UpperLeft;
         }
@@ -304,7 +311,7 @@ namespace Settlement_Services.UI
             else
             {
                 Widgets.Label(new Rect(rect.x, rect.y, rect.width, LineHeight),
-                    "SettlementServices.Label.BarterSelectedVsPrice".Translate(offeredText, state.quote.totalCost));
+                    "SettlementServices.Label.BarterSelectedVsPrice".Translate(offeredText, state.quote.BaseCost));
             }
 
             Rect secondLine = new Rect(rect.x, rect.y + LineHeight, rect.width, LineHeight);
@@ -411,7 +418,7 @@ namespace Settlement_Services.UI
                 return false;
             }
 
-            balance = new ServiceBarterBalance(offered, quote.totalCost, goodsValue);
+            balance = new ServiceBarterBalance(offered, quote.BaseCost, goodsValue);
             if (!balance.Covers)
             {
                 errorText = "SettlementServices.Error.BarterInsufficientValue".Translate();
@@ -427,7 +434,7 @@ namespace Settlement_Services.UI
 
             if (!balance.NeedsExcessWarning)
             {
-                Finalize(null, default);
+                Finalize(quote, balance);
                 return;
             }
 
@@ -435,22 +442,26 @@ namespace Settlement_Services.UI
                 ? "SettlementServices.Message.BarterExcessWarningWithGoods".Translate(
                     ServiceBarterValuation.Format(balance.Excess),
                     ServiceBarterValuation.Format(balance.offered),
-                    quote.totalCost,
+                    quote.BaseCost,
                     ServiceBarterValuation.Format(balance.goodsCost))
                 : "SettlementServices.Message.BarterExcessWarning".Translate(
                     ServiceBarterValuation.Format(balance.Excess),
                     ServiceBarterValuation.Format(balance.offered),
-                    quote.totalCost);
+                    quote.BaseCost);
 
-            ServiceBarterBalance balanceAtWarning = balance;
-            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(message, () => Finalize(true, balanceAtWarning)));
+            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(message, () => Finalize(quote, balance)));
         }
 
-        private void Finalize(bool? hasExpectation, ServiceBarterBalance expected)
+        private void Finalize(SettlementServiceQuote shownQuote, ServiceBarterBalance expected)
         {
             if (!TryPrepare(out SettlementServiceQuote quote, out ServiceBarterBalance balance)) return;
 
-            if (hasExpectation.HasValue && (balance.serviceCost != expected.serviceCost || balance.offered != expected.offered || balance.goodsCost != expected.goodsCost))
+            if (!StableFeedQuote.Matches(shownQuote, quote))
+            {
+                errorText = StableFeedQuote.ChangedKey.Translate();
+                return;
+            }
+            if (balance.serviceCost != expected.serviceCost || balance.offered != expected.offered || balance.goodsCost != expected.goodsCost)
             {
                 errorText = "SettlementServices.Message.BarterFiguresChanged".Translate();
                 return;
@@ -463,7 +474,7 @@ namespace Settlement_Services.UI
             }
 
             ServicePaymentSelection payment = ServicePaymentSelection.Barter(BuildPayerEntries(), BuildGoodsEntries(out _));
-            ServiceConfirmationFlow.ConfirmThen(session, () =>
+            ServiceConfirmationFlow.ConfirmThen(session, () => StableBookingUi.ConfirmThen(quote, barter: true, () =>
             {
                 if (ServiceConfirmationFlow.TryConfirm(session, quote, detailDialog, payment, out string failureMessage))
                 {
@@ -472,7 +483,7 @@ namespace Settlement_Services.UI
                 }
 
                 errorText = failureMessage;
-            });
+            }));
         }
     }
 
