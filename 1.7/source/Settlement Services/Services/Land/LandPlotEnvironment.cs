@@ -44,12 +44,6 @@ namespace Settlement_Services.Services.Land
             };
         }
 
-        private static bool TryGetTile(Map map, out PlanetTile tile)
-        {
-            tile = SettlementLandMapParent.For(map)?.departureTile ?? PlanetTile.Invalid;
-            return LandPlotTravel.TileExists(tile);
-        }
-
         internal static void InstallTileHooks(Harmony harmony, List<string> failures)
         {
             var tileGetter = new InnerTarget(AccessTools.Property(typeof(Map), nameof(Map.Tile)), InnerTargetKind.Getter);
@@ -89,24 +83,24 @@ namespace Settlement_Services.Services.Land
 
         private static void UseClimateTile(Map __instance, ref PlanetTile __result)
         {
-            if (TryGetTile(__instance, out PlanetTile tile)) __result = tile;
+            if (LandPlotClimate.TryGetClimateTile(__instance, out PlanetTile tile)) __result = tile;
         }
 
         internal static void OutdoorTemperature(Map map, ref float result)
         {
-            if (!IsBunker(map) && TryGetTile(map, out PlanetTile tile))
+            if (!IsBunker(map) && LandPlotClimate.TryGetClimateTile(map, out PlanetTile tile))
                 result = map.Biome.constantOutdoorTemperature ?? Find.World.tileTemperatures.GetOutdoorTemp(tile);
         }
 
         internal static void SeasonalTemperature(Map map, ref float result)
         {
-            if (!IsBunker(map) && TryGetTile(map, out PlanetTile tile))
+            if (!IsBunker(map) && LandPlotClimate.TryGetClimateTile(map, out PlanetTile tile))
                 result = map.Biome.constantOutdoorTemperature ?? Find.World.tileTemperatures.GetSeasonalTemp(tile);
         }
 
         internal static void ThingLocation(Thing thing, ref Vector2 result)
         {
-            if (TryGetTile(thing.MapHeld, out PlanetTile tile)) result = Find.WorldGrid.LongLatOf(tile);
+            if (LandPlotClimate.TryGetClimateTile(thing.MapHeld, out PlanetTile tile)) result = Find.WorldGrid.LongLatOf(tile);
         }
     }
 }
