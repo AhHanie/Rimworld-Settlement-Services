@@ -48,10 +48,17 @@ namespace Settlement_Services.UI
             Text.Font = GameFont.Small;
 
             TechLevel tech = request.Provider.Faction?.def.techLevel ?? TechLevel.Undefined;
-            DrawMode(new Rect(0f, 42f, 155f, 32f), TransportMode.Pod, tech);
-            DrawMode(new Rect(163f, 42f, 155f, 32f), TransportMode.Shuttle, tech);
+            Rect modeRow = new Rect(0f, 42f, 155f, 32f);
+            DrawMode(modeRow, TransportMode.Pod, tech);
+            Rect shuttleMode = new Rect(163f, modeRow.y, modeRow.width, modeRow.height);
+            DrawMode(shuttleMode, TransportMode.Shuttle, tech);
             string shuttleBlock = TransportRoute.ResolveSpecs(TransportMode.Shuttle, tech, out _);
-            if (shuttleBlock != null) Widgets.Label(new Rect(328f, 43f, rect.width - 328f, 45f), shuttleBlock.Translate());
+            if (shuttleBlock != null)
+            {
+                float hintX = shuttleMode.xMax + 10f;
+                using var alignment = new TextBlock(TextAnchor.MiddleLeft);
+                Widgets.Label(new Rect(hintX, modeRow.y, rect.width - hintX, modeRow.height), shuttleBlock.Translate());
+            }
 
             string modeBlock = TransportRoute.ResolveSpecs(request.Mode, tech, out TransportSpecs specs);
             string providerBlock = TransportBooking.ProviderBlock(request.Provider, request.Caravan);
@@ -62,11 +69,12 @@ namespace Settlement_Services.UI
                 new DestinationTargeting(this, specs, icon).Begin();
             GUI.enabled = priorEnabled;
 
-            var direct = TransportBooking.DirectPassengers(request.Caravan).ToList();
-            var cargo = TransportBooking.LooseInventory(direct, domain).ToList();
+            TransportSources sources = TransportSources.Resolve(request.Caravan);
+            var eligible = sources.Passengers.Where(p => TransportBooking.CanBookPassenger(p.Pawn, domain)).ToDictionary(p => p.Pawn);
+            var cargo = TransportBooking.LooseInventory(sources.Inventories, domain).ToList();
             float column = (rect.width - 12f) / 2f;
             float listHeight = rect.height - 302f;
-            DrawPassengers(new Rect(0f, 124f, column, listHeight), direct, domain);
+            DrawPassengers(new Rect(0f, 124f, column, listHeight), eligible);
             DrawCargo(new Rect(column + 12f, 124f, column, listHeight), cargo);
             DrawQuote(new Rect(0f, rect.height - 170f, rect.width, 170f), specs, cargo);
         }
@@ -103,12 +111,11 @@ namespace Settlement_Services.UI
                 : (Key + "SettlementDestination").Translate(settlement.LabelCap);
         }
 
-        private void DrawPassengers(Rect rect, List<Pawn> direct, SettlementServicesWorldComponent domain)
+        private void DrawPassengers(Rect rect, Dictionary<Pawn, TransportPassengerSource> eligible)
         {
             Widgets.DrawMenuSection(rect);
             Widgets.Label(new Rect(rect.x + 8f, rect.y + 5f, rect.width - 16f, RowHeight), (Key + "Passengers").Translate());
-            List<Pawn> rows = direct.Where(p => TransportBooking.CanBookPassenger(p, domain) || request.Passengers.Contains(p))
-                .Concat(request.Passengers.Where(p => !direct.Contains(p))).ToList();
+            List<Pawn> rows = eligible.Keys.Concat(request.Passengers.Where(p => !eligible.ContainsKey(p))).ToList();
             Rect scroll = new Rect(rect.x + 5f, rect.y + RowHeight + 4f, rect.width - 10f, rect.height - RowHeight - 8f);
             const float height = 49f;
             Rect view = new Rect(0f, 0f, scroll.width - 16f, Mathf.Max(scroll.height, height * rows.Count));
@@ -120,7 +127,7 @@ namespace Settlement_Services.UI
                 Rect row = new Rect(3f, y, view.width - 6f, RowHeight);
                 bool selected = request.Passengers.Contains(pawn);
                 bool previous = selected;
-                bool available = direct.Contains(pawn) && TransportBooking.CanBookPassenger(pawn, domain);
+                bool available = eligible.TryGetValue(pawn, out TransportPassengerSource source);
                 Widgets.CheckboxLabeled(row, pawn.LabelShortCap, ref selected, disabled: !available && !selected);
                 if (selected != previous)
                 {
@@ -134,7 +141,9 @@ namespace Settlement_Services.UI
                 string subtitle = available ? (Key + "PassengerMass").Translate(TransportBooking.PersonalMass(pawn).ToString("0.##"), gear.Count).ToString()
                     : (Key + "SelectionUnavailable").Translate().ToString();
                 Widgets.Label(detail, subtitle);
-                if (gear.Count > 0) TooltipHandler.TipRegion(detail, gear.Select(t => t.LabelCap.ToString()).ToList().ToLineList());
+                List<string> details = gear.Select(t => t.LabelCap.ToString()).ToList();
+                if (source.Vehicle != null) details.Insert(0, (Key + "PassengerVehicle").Translate(source.Vehicle.LabelShortCap).ToString());
+                if (details.Count > 0) TooltipHandler.TipRegion(detail, details.ToLineList());
                 Text.Font = GameFont.Small;
             }
             if (rows.Count == 0) Widgets.Label(new Rect(3f, 0f, view.width - 6f, 45f), (Key + "NoPassengers").Translate());
@@ -213,10 +222,14 @@ namespace Settlement_Services.UI
             }
 
             bool abandonsCargo = displayedQuote?.Remainders.Any(r => r.IsAbandoned) == true;
+            bool parksVehicles = displayedQuote?.Departure == TransportDeparture.ParkedVehicles;
             if (bookingError != null)
                 Widgets.Label(new Rect(0f, rect.y + 118f, rect.width - 206f, 52f), bookingError.Translate());
             else if (abandonsCargo)
                 Widgets.Label(new Rect(0f, rect.y + 118f, rect.width - 206f, 52f), (Key + "AbandonedCargoWarning").Translate());
+            else if (parksVehicles)
+                Widgets.Label(new Rect(0f, rect.y + 118f, rect.width - 206f, 52f),
+                    (Key + "ParkingWarning").Translate(request.Provider.LabelCap));
             bool priorEnabled = GUI.enabled;
             GUI.enabled = priorEnabled && displayedQuote != null && !committing;
             bool confirm = Widgets.ButtonText(new Rect(rect.width - 196f, rect.yMax - 40f, 196f, 36f), (Key + "Confirm").Translate());
@@ -233,6 +246,12 @@ namespace Settlement_Services.UI
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
                     (Key + "ConfirmAbandonedCargo").Translate(quote.Fare.Total, cargoList),
                     () => PayAndDispatch(quote), destructive: true));
+                return;
+            }
+            if (parksVehicles)
+            {
+                Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                    (Key + "ConfirmParking").Translate(quote.Fare.Total, request.Provider.LabelCap), () => PayAndDispatch(quote)));
                 return;
             }
             PayAndDispatch(quote);

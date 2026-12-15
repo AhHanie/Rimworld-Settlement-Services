@@ -22,8 +22,10 @@ namespace Settlement_Services.Framework.Custody
             original = caravan;
             originalId = caravan.ID;
             originalTile = caravan.Tile;
-            vehicles = caravan.pawns.InnerListForReading.Where(VehicleFrameworkAdapter.IsVehicle).ToList();
+            vehicles = caravan.pawns.InnerListForReading.Where(VehicleFrameworkAdapter.IsVehiclePawn).ToList();
         }
+
+        internal bool IsActive => original != null;
 
         internal static ParkedVehicleCaravanGuard Capture(Caravan caravan, IReadOnlyCollection<Pawn> departing, Settlement settlement)
         {
@@ -43,8 +45,9 @@ namespace Settlement_Services.Framework.Custody
                 return false;
 
             List<Pawn> members = original.PawnsListForReading;
-            if (vehicles.Any(v => v.Destroyed || !original.pawns.Contains(v) || !members.Contains(v))) return false;
-            return members.All(p => VehicleFrameworkAdapter.IsVehicle(p) && original.pawns.Contains(p));
+            return members.Count == vehicles.Count && original.pawns.Count == vehicles.Count
+                && vehicles.All(v => !v.Destroyed && v.holdingOwner == original.pawns
+                    && original.pawns.Contains(v) && members.Contains(v));
         }
     }
 }

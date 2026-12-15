@@ -5,6 +5,7 @@ using RimWorld;
 using RimWorld.Planet;
 using Settlement_Services.Domain;
 using Settlement_Services.Domain.Records;
+using Settlement_Services.Framework.Compat.VehicleFramework;
 using Settlement_Services.Framework.Custody;
 using Verse;
 
@@ -12,12 +13,17 @@ namespace Settlement_Services.Services.Transport
 {
     internal static class TransportDispatch
     {
-        private readonly record struct Transfer(Thing Item, ThingOwner Source, int Count);
+        private readonly record struct Transfer(Thing Item, ThingOwner Source, ThingOwner Destination, int Count,
+            TransportPassengerSource? Passenger, bool WasWorldPawn);
 
         internal static bool TryBook(TransportRequest request, TransportQuote displayed, out string error)
         {
             error = TransportBooking.BuildQuote(request, out TransportQuote quote, out _);
-            if (error != null) return false;
+            if (error != null)
+            {
+                if (displayed != null && error != TransportBooking.VehicleCompatibility) error = TransportBooking.Changed;
+                return false;
+            }
             if (!quote.Matches(displayed)) { error = TransportBooking.Changed; return false; }
 
             SettlementServicesWorldComponent domain = SettlementServicesWorldComponent.Current;
@@ -29,6 +35,11 @@ namespace Settlement_Services.Services.Transport
             SettlementTransportFlight flight = null;
             try
             {
+                ParkedVehicleCaravanGuard parking = ParkedVehicleCaravanGuard.Capture(caravan,
+                    quote.Passengers.Select(p => p.Pawn).ToList(), request.Provider);
+                if (parking.IsActive != (quote.Departure == TransportDeparture.ParkedVehicles))
+                    throw new InvalidOperationException("The origin parking decision changed before staging.");
+
                 contract = domain.CreateTransportContract(request, quote);
                 flight = (SettlementTransportFlight)WorldObjectMaker.MakeWorldObject(quote.Specs.Flight);
                 flight.contractId = contract.id;
@@ -44,26 +55,22 @@ namespace Settlement_Services.Services.Transport
                 foreach (TransportRemainder remainder in quote.Remainders)
                     Stage(remainder.Stack, remainder.Receiver ?? escrow.innerContainer, ledger);
                 foreach (TransportPassenger passenger in quote.Passengers)
-                    Stage(new TransportStack(passenger.Pawn, passenger.Owner, 1), payload.innerContainer, ledger);
+                    Stage(new TransportStack(passenger.Pawn, passenger.Source.Owner, 1), payload.innerContainer, ledger, passenger.Source);
 
-                float stagedMass = CollectionsMassCalculator.MassUsage(payload.innerContainer, IgnorePawnsInventoryMode.DontIgnore, includePawnsMass: true);
-                if (!float.IsFinite(stagedMass) || stagedMass > quote.Specs.Capacity + TransportRoute.MassTolerance
-                    || Math.Abs(stagedMass - quote.Mass) > TransportRoute.MassTolerance)
-                    throw new InvalidOperationException("Staged transport mass differs from the accepted manifest.");
-
-                bool empty = caravan.pawns.Count == 0;
-                if (!empty && !CaravanOwnershipRules.CaravanHasCapableOwner(caravan))
-                    throw new InvalidOperationException("No capable owner remains in the source caravan.");
-                if (!empty && quote.Remainders.Any(r => r.IsAbandoned))
-                    throw new InvalidOperationException("The caravan must be empty before abandoning its remaining cargo.");
+                RefreshOrigin(caravan, ledger);
+                if (!DepartureMatches(caravan, quote, parking))
+                    throw new InvalidOperationException("The source caravan does not match the accepted departure.");
+                VerifyPayload(quote, payload, ledger);
 
                 contract.flightId = flight.ID;
                 Find.WorldObjects.Add(flight);
                 flight.AddTransporter(payload, justLeftTheMap: false);
                 if (!flight.Spawned || domain.FindTransportContract(contract.id) != contract || !flight.Owns(payload)
-                    || payload.innerContainer.Count != quote.Passengers.Count + quote.Cargo.Count
                     || quote.Passengers.Any(p => !flight.ContainsPawn(p.Pawn) || !p.Pawn.IsWorldPawn()))
                     throw new InvalidOperationException("The provisional flight does not match the accepted booking.");
+                VerifyPayload(quote, payload, ledger);
+                if (!DepartureMatches(caravan, quote, parking))
+                    throw new InvalidOperationException("The source caravan changed during flight registration.");
 
                 // Hold the fare and abandoned cargo until the payload is safely in flight.
                 escrow.parent = contract;
@@ -81,8 +88,7 @@ namespace Settlement_Services.Services.Transport
 
             try
             {
-                if (caravan.pawns.Count == 0) caravan.Destroy();
-                else caravan.RecacheInventory();
+                if (quote.Departure == TransportDeparture.Empty) caravan.Destroy();
                 ClearDispatchEscrow(contract);
             }
             catch (Exception ex)
@@ -100,51 +106,97 @@ namespace Settlement_Services.Services.Transport
             contract.dispatchEscrow = null;
         }
 
-        private static void Stage(TransportStack stack, ThingOwner destination, List<Transfer> ledger)
+        private static bool DepartureMatches(Caravan caravan, TransportQuote quote, ParkedVehicleCaravanGuard parking)
+        {
+            if (!TransportBooking.IsStationaryReceiver(caravan)) return false;
+            TransportSources sources = TransportSources.Resolve(caravan);
+            if (!sources.Vehicles.SequenceEqual(quote.OriginVehicles)
+                || quote.Passengers.Any(p => sources.Members.Contains(p.Pawn) || caravan.PawnsListForReading.Contains(p.Pawn)))
+                return false;
+            return quote.Departure switch
+            {
+                TransportDeparture.Empty => caravan.pawns.Count == 0 && sources.Members.Count == 0,
+                TransportDeparture.OwnerRemains => sources.HasCapableOwner(caravan.Faction),
+                TransportDeparture.ParkedVehicles => !sources.SeatsIncomplete && sources.Members.SetEquals(quote.OriginVehicles)
+                    && parking.IsIntact(caravan),
+                _ => false
+            };
+        }
+
+        private static void VerifyPayload(TransportQuote quote, ActiveTransporterInfo payload, List<Transfer> ledger)
+        {
+            if (payload.innerContainer.Count != quote.Passengers.Count + quote.Cargo.Count
+                || ledger.Any(t => !IsHeldBy(t.Item, t.Destination) || t.Item.stackCount != t.Count))
+                throw new InvalidOperationException("The transport payload differs from the accepted manifest.");
+
+            float mass = CollectionsMassCalculator.MassUsage(payload.innerContainer, IgnorePawnsInventoryMode.DontIgnore, includePawnsMass: true);
+            if (!float.IsFinite(mass) || mass > quote.Specs.Capacity + TransportRoute.MassTolerance
+                || Math.Abs(mass - quote.Mass) > TransportRoute.MassTolerance)
+                throw new InvalidOperationException("Staged transport mass differs from the accepted manifest.");
+        }
+
+        private static void Stage(TransportStack stack, ThingOwner destination, List<Transfer> ledger, TransportPassengerSource? passenger = null)
         {
             Thing item = stack.Item;
-            if (item.holdingOwner != stack.Owner || !stack.Owner.Contains(item) || item.stackCount < stack.Count)
+            if (!IsHeldBy(item, stack.Owner) || item.stackCount < stack.Count
+                || !destination.CanAcceptAnyOf(item, canMergeWithExistingStacks: false))
                 throw new InvalidOperationException($"Transport stack changed before staging: {item}");
 
-            // If a contents-changed callback throws, the transfer can already have changed ownership.
-            var before = destination.ToHashSet();
-            Thing actual = null;
-            int moved;
-            try
+            // Whole stacks are tracked before removal. Split stacks are tracked before any destination callback.
+            Thing actual = item.stackCount == stack.Count ? item : item.SplitOff(stack.Count);
+            ledger.Add(new Transfer(actual, stack.Owner, destination, stack.Count, passenger, passenger?.Pawn.IsWorldPawn() == true));
+            if (actual == item)
             {
-                moved = stack.Owner.TryTransferToContainer(item, destination, stack.Count, out actual, false);
+                bool removed = passenger is { Seat: not null } origin
+                    ? VehicleFrameworkTransport.DetachSeatPassenger(origin.Pawn, origin.Vehicle, origin.Seat)
+                    : stack.Owner.Remove(item);
+                if (!removed || ContainsReference(stack.Owner, item))
+                    throw new InvalidOperationException($"Could not detach {item} from its transport source.");
             }
-            catch
-            {
-                foreach (Thing added in destination.Where(t => !before.Contains(t)))
-                    ledger.Add(new Transfer(added, stack.Owner, added.stackCount));
-                if (item.holdingOwner == null && !item.Spawned && !item.Destroyed)
-                    ledger.Add(new Transfer(item, stack.Owner, item.stackCount));
-                throw;
-            }
-            if (actual != null && destination.Contains(actual)) ledger.Add(new Transfer(actual, stack.Owner, moved));
-            if (moved != stack.Count || actual == null || actual.holdingOwner != destination || actual.stackCount != stack.Count)
+            if (actual.holdingOwner != null || actual.Spawned || actual.Destroyed
+                || !destination.TryAdd(actual, canMergeWithExistingStacks: false)
+                || !IsHeldBy(actual, destination) || actual.stackCount != stack.Count)
                 throw new InvalidOperationException($"Could not stage {stack.Count} of {item} for settlement transport.");
         }
 
         internal static bool Move(Thing thing, ThingOwner receiver)
         {
             ThingOwner source = thing.holdingOwner;
-            if (receiver == null || source == null || !receiver.CanAcceptAnyOf(thing, false)) return false;
-            int count = thing.stackCount;
+            if (receiver == null || source == null) return false;
+            if (TryRelocate(thing, receiver)) return true;
+            if (thing.holdingOwner == null) TryRelocate(thing, source);
+            return false;
+        }
+
+        internal static bool TryPlace(Thing thing, ThingOwner receiver) =>
+            receiver != null && thing.holdingOwner == null && TryRelocate(thing, receiver);
+
+        private static bool IsHeldBy(Thing thing, ThingOwner owner) =>
+            owner != null && thing.holdingOwner == owner && ContainsReference(owner, thing);
+
+        private static bool ContainsReference(ThingOwner owner, Thing item) => owner.Any(t => ReferenceEquals(t, item));
+
+        private static bool TryRelocate(Thing item, ThingOwner destination)
+        {
+            if (IsHeldBy(item, destination)) return true;
+            if (item.Destroyed || item.Spawned || destination == null) return false;
+            int count = item.stackCount;
+            ThingOwner source = item.holdingOwner;
             try
             {
-                return source.TryTransferToContainer(thing, receiver, count, out Thing moved, false) == count
-                    && moved == thing && thing.holdingOwner == receiver && receiver.Contains(thing);
+                if (!destination.CanAcceptAnyOf(item, canMergeWithExistingStacks: false)) return false;
+                source?.Remove(item);
             }
             catch (Exception ex)
             {
-                SupportLog.Warning($"A contents change callback interrupted transport handling for {thing}: {ex}");
-                if (thing.holdingOwner == receiver && receiver.Contains(thing) && thing.stackCount == count) return true;
-                if (thing.holdingOwner == null && !thing.Spawned && !thing.Destroyed)
-                    source.TryAdd(thing, canMergeWithExistingStacks: false);
-                return false;
+                SupportLog.Warning($"A contents change callback interrupted transport removal for {item}: {ex}");
             }
+            if (item.holdingOwner == null && (source == null || !ContainsReference(source, item)) && !item.Spawned && !item.Destroyed)
+            {
+                try { destination.TryAdd(item, canMergeWithExistingStacks: false); }
+                catch (Exception ex) { SupportLog.Warning($"A contents change callback interrupted transport placement for {item}: {ex}"); }
+            }
+            return IsHeldBy(item, destination) && item.stackCount == count;
         }
 
         private static void RollBack(SettlementServicesWorldComponent domain, TransportContractRecord contract,
@@ -156,27 +208,15 @@ namespace Settlement_Services.Services.Transport
             {
                 Transfer transfer = ledger[i];
                 Thing item = transfer.Item;
-                if (item.Destroyed || item.holdingOwner == transfer.Source) continue;
-                try
+                if (TryRelocate(item, transfer.Source))
                 {
-                    if (item.holdingOwner == null && !item.Spawned && transfer.Source.TryAdd(item, canMergeWithExistingStacks: false)) continue;
-                    if (Move(item, transfer.Source)) continue;
+                    if (transfer.Passenger is TransportPassengerSource passenger) RestoreWorldPawn(passenger.Pawn, transfer.WasWorldPawn);
+                    continue;
                 }
-                catch (Exception ex)
-                {
-                    SupportLog.Error($"Could not restore {transfer.Count} of {item} to its original holder: {ex}");
-                    if (item.holdingOwner == transfer.Source) continue;
-                }
-                try
-                {
-                    if (!Move(item, recovery.innerContainer) && item.holdingOwner == null && !item.Spawned)
-                        recovery.innerContainer.TryAdd(item, canMergeWithExistingStacks: false);
-                }
-                catch (Exception ex)
-                {
-                    SupportLog.Error($"Could not move {item} into transport rollback custody: {ex}");
-                }
+                if (!TryRelocate(item, recovery.innerContainer))
+                    SupportLog.Error($"Could not restore {transfer.Count} of {item} to its original holder or transport recovery.");
             }
+            RefreshOrigin(caravan, ledger, rollingBack: true);
 
             if (contract != null)
             {
@@ -184,12 +224,74 @@ namespace Settlement_Services.Services.Transport
                 contract.payment = TransportPaymentState.Unpaid;
                 contract.phase = TransportPhase.Preparing;
                 foreach (ActiveTransporterInfo holder in new[] { payload, escrow, recovery })
-                    if (holder.innerContainer.Count > 0) contract.Adopt(holder);
+                {
+                    if (holder.innerContainer.Count == 0) continue;
+                    try { contract.Adopt(holder); }
+                    catch (Exception ex)
+                    {
+                        SupportLog.Error($"Could not register all transport recovery contents: {ex}");
+                        foreach (Pawn pawn in holder.innerContainer.OfType<Pawn>()) RestoreWorldPawn(pawn, wasWorldPawn: false);
+                    }
+                }
                 if (contract.Payload.Any()) contract.ChangePhase(TransportPhase.Recovery);
             }
             if (flight?.Spawned == true) flight.Destroy();
             if (contract != null && !contract.Payload.Any()) domain.RemoveTransportContract(contract);
-            if (caravan.Spawned && caravan.pawns.Count > 0) caravan.RecacheInventory();
+        }
+
+        private static void RestoreWorldPawn(Pawn pawn, bool wasWorldPawn)
+        {
+            if (pawn.IsWorldPawn() == wasWorldPawn) return;
+            try
+            {
+                if (wasWorldPawn) Find.WorldPawns.PassToWorld(pawn);
+                else Find.WorldPawns.RemovePawn(pawn);
+            }
+            catch (Exception ex) { SupportLog.Error($"Could not restore world-pawn registration for {pawn}: {ex}"); }
+            if (pawn.IsWorldPawn() != wasWorldPawn) SupportLog.Error($"World-pawn registration still differs for {pawn}.");
+        }
+
+        private static void RefreshOrigin(Caravan caravan, List<Transfer> ledger, bool rollingBack = false)
+        {
+            var crewChanged = new HashSet<Pawn>();
+            var cargoPawnsChanged = new HashSet<Pawn>();
+            var holdsChanged = new HashSet<Pawn>();
+            foreach (Transfer transfer in ledger)
+            {
+                if (transfer.Passenger is { Vehicle: not null } passenger)
+                {
+                    if (passenger.Seat != null) crewChanged.Add(passenger.Vehicle);
+                    else cargoPawnsChanged.Add(passenger.Vehicle);
+                }
+                if (VehicleHoldOwner(transfer.Source) is Pawn source) holdsChanged.Add(source);
+                if (VehicleHoldOwner(transfer.Destination) is Pawn destination) holdsChanged.Add(destination);
+            }
+            foreach (Pawn vehicle in crewChanged) Refresh(() => VehicleFrameworkTransport.RefreshCrew(vehicle));
+            foreach (Pawn vehicle in cargoPawnsChanged) Refresh(() => VehicleFrameworkTransport.RefreshCargoPassengers(vehicle));
+            foreach (Pawn vehicle in holdsChanged) Refresh(() => VehicleFrameworkTransport.RefreshHold(vehicle));
+            Refresh(() => VehicleFrameworkTransport.RefreshCaravan(caravan));
+            Refresh(caravan.RecacheInventory);
+
+            void Refresh(Action update)
+            {
+                if (!rollingBack) { update(); return; }
+                try { update(); }
+                catch (Exception ex) { SupportLog.Error($"Could not refresh transport origin after rollback: {ex}"); }
+            }
+        }
+
+        internal static Pawn VehicleHoldOwner(ThingOwner owner) =>
+            owner?.Owner is Pawn_InventoryTracker inventory && VehicleFrameworkAdapter.IsVehiclePawn(inventory.pawn)
+                ? inventory.pawn : null;
+
+        internal static void RefreshReceivedGoods(Caravan caravan, ThingOwner receiver)
+        {
+            try
+            {
+                if (VehicleHoldOwner(receiver) is Pawn vehicle) VehicleFrameworkTransport.RefreshHold(vehicle);
+            }
+            catch (Exception ex) { SupportLog.Warning($"Could not refresh vehicle cargo stats after a transport return: {ex}"); }
+            caravan.RecacheInventory();
         }
     }
 }

@@ -59,7 +59,7 @@ namespace Settlement_Services.Framework.Custody
             }
 
             List<Pawn> remaining = members.Where(p => !departing.Contains(p)).ToList();
-            return remaining.Count > 0 && remaining.All(p => VehicleFrameworkAdapter.IsVehicle(p) && caravan.pawns.Contains(p));
+            return remaining.Count > 0 && remaining.All(p => VehicleFrameworkAdapter.IsVehiclePawn(p) && p.holdingOwner == caravan.pawns);
         }
 
         internal static bool IsStationaryPlayerCaravan(Caravan caravan) =>

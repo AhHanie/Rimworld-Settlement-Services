@@ -14,12 +14,20 @@ using Verse;
 
 namespace Settlement_Services.Services.Transport
 {
-    internal readonly record struct TransportStack(Thing Item, ThingOwner Owner, int Count);
+    internal readonly record struct TransportStack(Thing Item, ThingOwner Owner, int Count)
+    {
+        internal int SourceCount { get; init; } = Count;
+    }
     internal readonly record struct TransportRemainder(TransportStack Stack, ThingOwner Receiver)
     {
         internal bool IsAbandoned => Receiver == null;
     }
-    internal readonly record struct TransportPassenger(Pawn Pawn, ThingOwner Owner, float Mass, ThingDef Race, Faction Faction, Faction Host);
+    internal readonly record struct TransportPassenger(TransportPassengerSource Source, float Mass, ThingDef Race, Faction Faction, Faction Host)
+    {
+        internal Pawn Pawn => Source.Pawn;
+    }
+
+    internal enum TransportDeparture { Empty, OwnerRemains, ParkedVehicles }
 
     internal sealed class TransportRequest
     {
@@ -39,10 +47,12 @@ namespace Settlement_Services.Services.Transport
 
     internal sealed record TransportQuote(TransportMode Mode, TransportDestination Destination, TransportSpecs Specs,
         TransportFare Fare, float Mass, List<TransportPassenger> Passengers, List<TransportStack> Cargo,
-        List<TransportStack> Payment, List<TransportRemainder> Remainders, List<TransportStack> PersonalGear)
+        List<TransportStack> Payment, List<TransportRemainder> Remainders, List<TransportStack> PersonalGear,
+        TransportDeparture Departure, List<Pawn> OriginVehicles)
     {
         internal bool Matches(TransportQuote other) => other != null && Mode == other.Mode && Destination == other.Destination
-            && Specs == other.Specs && Fare == other.Fare && Mass == other.Mass
+            && Specs == other.Specs && Fare == other.Fare && Mass == other.Mass && Departure == other.Departure
+            && OriginVehicles.SequenceEqual(other.OriginVehicles)
             && Passengers.SequenceEqual(other.Passengers) && Cargo.SequenceEqual(other.Cargo)
             && Payment.SequenceEqual(other.Payment) && Remainders.SequenceEqual(other.Remainders) && PersonalGear.SequenceEqual(other.PersonalGear);
     }
@@ -55,6 +65,7 @@ namespace Settlement_Services.Services.Transport
         internal const string Changed = Error + "Changed";
         internal const string InsufficientSilver = "SettlementServices.Error.InsufficientCaravanSilver";
         internal const string ProviderRequired = Error + "Provider";
+        internal const string VehicleCompatibility = Error + "VehicleCompatibility";
         internal static SettlementServiceDef ServiceDef => DefDatabase<SettlementServiceDef>.GetNamedSilentFail("SettlementService_Transport");
 
         internal static string ProviderBlock(Settlement provider, Caravan caravan, SettlementServiceDef def = null)
@@ -63,8 +74,11 @@ namespace Settlement_Services.Services.Transport
                 return ProviderRequired;
             if (provider.Faction.def.techLevel < TechLevel.Industrial) return "SettlementServices.Error.TechLevelTooLow";
             if (caravan == null) return null;
-            if (VehicleFrameworkAdapter.IsVehicleCaravan(caravan) && !VehicleFrameworkAdapter.IsStationaryVehicleCaravan(caravan))
-                return "SettlementServices.Error.CollectCaravanMoving";
+            if (VehicleFrameworkAdapter.IsVehicleCaravan(caravan))
+            {
+                if (!VehicleFrameworkAdapter.TryGetVehicleCaravanMoving(caravan, out bool moving)) return VehicleCompatibility;
+                if (moving) return "SettlementServices.Error.CollectCaravanMoving";
+            }
             string visitBlock = StashService.VisitBlock(provider, caravan);
             if (visitBlock != null) return visitBlock;
             def ??= ServiceDef;
@@ -81,13 +95,9 @@ namespace Settlement_Services.Services.Transport
         internal static bool IsStationaryReceiver(Caravan caravan) => CaravanOwnershipRules.IsStationaryPlayerCaravan(caravan)
             && (!VehicleFrameworkAdapter.IsVehicleCaravan(caravan) || VehicleFrameworkAdapter.IsStationaryVehicleCaravan(caravan));
 
-        internal static IEnumerable<Pawn> DirectPassengers(Caravan caravan) => caravan?.pawns == null
-            ? Enumerable.Empty<Pawn>() : caravan.pawns.InnerListForReading.Where(p => p != null && p.holdingOwner == caravan.pawns
-                && !VehicleFrameworkAdapter.IsVehiclePawn(p));
-
         internal static bool CanBookPassenger(Pawn pawn, SettlementServicesWorldComponent domain)
         {
-            if (pawn.Destroyed || pawn.Dead || pawn.IsQuestLodger() || !pawn.questTags.NullOrEmpty() || domain.IsTargetReserved(pawn)
+            if (pawn.Destroyed || pawn.Dead || pawn.Spawned || pawn.IsQuestLodger() || !pawn.questTags.NullOrEmpty() || domain.IsTargetReserved(pawn)
                 || pawn.carryTracker?.CarriedThing != null) return false;
             if (!(pawn.IsColonist && pawn.HostFaction == null) && !pawn.IsSlaveOfColony && !pawn.IsPrisonerOfColony
                 && !(pawn.RaceProps.Animal && pawn.Faction == Faction.OfPlayer)) return false;
@@ -118,32 +128,32 @@ namespace Settlement_Services.Services.Transport
 
         private static bool CanBookCargo(Thing item, Pawn pawn, SettlementServicesWorldComponent domain)
         {
-            if (IsProtected(item, domain) || item.def.category != ThingCategory.Item || CustodyCargoPolicy.ShouldRetainWithPawn(item, pawn)) return false;
+            if (item is Pawn || IsProtected(item, domain) || item.def.category != ThingCategory.Item
+                || CustodyCargoPolicy.ShouldRetainWithPawn(item, pawn)) return false;
             var holders = new List<IThingHolder>();
             if (item is IThingHolder holder) holders.Add(holder);
             if (item is ThingWithComps compThing) holders.AddRange(compThing.AllComps.OfType<IThingHolder>());
             return !ContainsProtected(holders, domain);
         }
 
-        internal static IEnumerable<TransportStack> LooseInventory(IEnumerable<Pawn> pawns, SettlementServicesWorldComponent domain)
+        internal static IEnumerable<TransportStack> LooseInventory(IEnumerable<TransportInventorySource> sources, SettlementServicesWorldComponent domain)
         {
-            foreach (Pawn pawn in pawns)
-            {
-                ThingOwner inventory = pawn.inventory?.innerContainer;
-                if (inventory == null) continue;
-                foreach (Thing item in inventory)
-                    if (item.holdingOwner == inventory && CanBookCargo(item, pawn, domain))
-                        yield return new TransportStack(item, inventory, item.stackCount);
-            }
+            foreach (TransportInventorySource source in sources)
+                foreach (Thing item in source.Owner)
+                    if (item.holdingOwner == source.Owner && CanBookCargo(item, source.Pawn, domain))
+                        yield return new TransportStack(item, source.Owner, item.stackCount);
         }
 
-        internal static ThingOwner FindCarrier(Thing item, IEnumerable<Pawn> pawns)
+        private static ThingOwner FindCarrier(Thing item, IEnumerable<Pawn> pawns) =>
+            FindCarrier(item, pawns.Where(p => p.inventory != null).Select(p => new TransportInventorySource(p, p.inventory.innerContainer)));
+
+        internal static ThingOwner FindCarrier(Thing item, IEnumerable<TransportInventorySource> sources)
         {
             // Use the vanilla carrying priorities with a stable order so redistributing a load gives a repeatable quote.
-            return pawns.Where(p => !p.Dead && !p.Destroyed && !VehicleFrameworkAdapter.IsVehiclePawn(p) && p.inventory != null)
-                .OrderByDescending(p => MassUtility.CanEverCarryAnything(p) && !MassUtility.IsOverEncumbered(p))
-                .ThenByDescending(MassUtility.CanEverCarryAnything)
-                .Select(p => p.inventory.innerContainer).FirstOrDefault(o => o.CanAcceptAnyOf(item, false));
+            return sources.Where(s => !s.Pawn.Dead && !s.Pawn.Destroyed && !VehicleFrameworkAdapter.IsVehiclePawn(s.Pawn))
+                .OrderByDescending(s => MassUtility.CanEverCarryAnything(s.Pawn) && !MassUtility.IsOverEncumbered(s.Pawn))
+                .ThenByDescending(s => MassUtility.CanEverCarryAnything(s.Pawn))
+                .Select(s => s.Owner).FirstOrDefault(o => o.CanAcceptAnyOf(item, false));
         }
 
         internal static float PersonalMass(Pawn pawn)
@@ -181,10 +191,12 @@ namespace Settlement_Services.Services.Transport
             if (error != null) return error;
             routeFare = fare;
 
-            List<Pawn> direct = DirectPassengers(request.Caravan).ToList();
-            List<Pawn> selected = direct.Where(request.Passengers.Contains).ToList();
-            if (selected.Count != request.Passengers.Count || selected.Any(p => !CanBookPassenger(p, domain))) return Error + "Manifest";
-            List<TransportStack> available = LooseInventory(direct, domain).ToList();
+            TransportSources sources = TransportSources.Resolve(request.Caravan);
+            var selectedSources = sources.Passengers.Where(p => request.Passengers.Contains(p.Pawn)).ToList();
+            List<Pawn> selected = selectedSources.Select(p => p.Pawn).ToList();
+            if (selected.Count != request.Passengers.Count) return sources.HasUnavailablePassengers ? VehicleCompatibility : Error + "Manifest";
+            if (selected.Any(p => !CanBookPassenger(p, domain))) return Error + "Manifest";
+            List<TransportStack> available = LooseInventory(sources.Inventories, domain).ToList();
             var cargo = new List<TransportStack>();
             foreach (TransportStack stack in available)
             {
@@ -192,10 +204,13 @@ namespace Settlement_Services.Services.Transport
                 if (count < 1 || count > stack.Count) return Error + "Manifest";
                 cargo.Add(stack with { Count = count });
             }
-            if (cargo.Count != request.Cargo.Count) return Error + "Manifest";
-            if (selected.Count + cargo.Count == 0) return Error + "Empty";
+            if (cargo.Count != request.Cargo.Count) return sources.HasUnavailableInventories ? VehicleCompatibility : Error + "Manifest";
+            if (selected.Count + cargo.Count == 0)
+                return (sources.HasUnavailablePassengers || sources.HasUnavailableInventories)
+                    && sources.Passengers.All(p => !CanBookPassenger(p.Pawn, domain)) && available.Count == 0
+                    ? VehicleCompatibility : Error + "Empty";
 
-            var passengers = selected.Select(p => new TransportPassenger(p, p.holdingOwner, PersonalMass(p), p.def, p.Faction, p.HostFaction)).ToList();
+            var passengers = selectedSources.Select(p => new TransportPassenger(p, PersonalMass(p.Pawn), p.Pawn.def, p.Pawn.Faction, p.Pawn.HostFaction)).ToList();
             float mass = passengers.Sum(p => p.Mass) + cargo.Sum(s => ServicePodDeliveryPlanner.MassOf(s.Item, s.Count));
             if (!float.IsFinite(mass) || mass < 0 || mass > specs.Capacity + TransportRoute.MassTolerance) return Error + "Capacity";
 
@@ -212,11 +227,8 @@ namespace Settlement_Services.Services.Transport
                 if (cargo.Any(s => FindCarrier(s.Item, selected) == null)) return Error + "NoCarrier";
             }
 
-            error = CaravanOwnershipRules.GetDepartureBlockKey(request.Caravan, selected, request.Provider);
+            error = ResolveDeparture(request, sources, selected, out TransportDeparture departure);
             if (error != null) return error;
-            if (request.Caravan.PawnsListForReading.Any(p => !request.Passengers.Contains(p))
-                && !CaravanOwnershipRules.HasCapableOwner(request.Caravan.PawnsListForReading.Where(p => !request.Passengers.Contains(p)), Faction.OfPlayer))
-                return CaravanOwnershipRules.LastOwnerDepartureKey;
 
             // Spend loose silver carried by departing passengers first so it can satisfy their cargo disposition.
             var payment = new List<TransportStack>();
@@ -230,25 +242,48 @@ namespace Settlement_Services.Services.Transport
                 due -= count;
                 if (due == 0) break;
             }
-            if (due > 0) return InsufficientSilver;
+            if (due > 0) return sources.HasUnavailableInventories ? VehicleCompatibility : InsufficientSilver;
 
             Dictionary<Thing, int> paid = payment.ToDictionary(s => s.Item, s => s.Count);
-            List<Pawn> staying = direct.Where(p => !request.Passengers.Contains(p)).ToList();
-            bool emptiesCaravan = request.Caravan.pawns.Count == selected.Count;
+            bool emptiesCaravan = departure == TransportDeparture.Empty;
             var remainders = new List<TransportRemainder>();
-            foreach (TransportStack stack in LooseInventory(selected, domain))
+            foreach (TransportStack stack in available.Where(s => s.Owner.Owner is Pawn_InventoryTracker inventory
+                && request.Passengers.Contains(inventory.pawn)))
             {
                 request.Cargo.TryGetValue(stack.Item, out int shipped);
                 paid.TryGetValue(stack.Item, out int spent);
                 int count = stack.Count - shipped - spent;
                 if (count == 0) continue;
-                ThingOwner receiver = emptiesCaravan ? null : FindCarrier(stack.Item, staying);
-                if (receiver == null && !emptiesCaravan) return Error + "Remainder";
+                ThingOwner receiver = emptiesCaravan ? null : sources.FindReceiver(stack.Item, request.Passengers);
+                if (receiver == null && !emptiesCaravan) return sources.HasUnavailableInventories ? VehicleCompatibility : Error + "Remainder";
                 remainders.Add(new TransportRemainder(stack with { Count = count }, receiver));
             }
 
             var gear = selected.SelectMany(PersonalGear).Select(t => new TransportStack(t, t.holdingOwner, t.stackCount)).ToList();
-            quote = new TransportQuote(request.Mode, request.Destination, specs, fare, mass, passengers, cargo, payment, remainders, gear);
+            quote = new TransportQuote(request.Mode, request.Destination, specs, fare, mass, passengers, cargo, payment, remainders, gear,
+                departure, sources.Vehicles);
+            return null;
+        }
+
+        private static string ResolveDeparture(TransportRequest request, TransportSources sources, List<Pawn> selected,
+            out TransportDeparture departure)
+        {
+            departure = TransportDeparture.Empty;
+            var remaining = sources.Members.Where(p => !request.Passengers.Contains(p)).ToList();
+            string block = CaravanOwnershipRules.GetDepartureBlockKey(request.Caravan, selected, request.Provider, allowVehicleParking: true);
+            if (remaining.Count == 0) return block;
+            if (sources.HasCapableOwner(request.Caravan.Faction, request.Passengers))
+            {
+                departure = TransportDeparture.OwnerRemains;
+                return block;
+            }
+            if (selected.Count == 0 || remaining.Any(p => !sources.Vehicles.Contains(p)))
+                return CaravanOwnershipRules.LastOwnerDepartureKey;
+            if (sources.SeatsIncomplete) return VehicleCompatibility;
+            if (block != null || !CaravanOwnershipRules.CanParkVehicleCaravanForDeparture(request.Caravan, selected, request.Provider))
+                return CaravanOwnershipRules.LastOwnerDepartureKey;
+
+            departure = TransportDeparture.ParkedVehicles;
             return null;
         }
     }

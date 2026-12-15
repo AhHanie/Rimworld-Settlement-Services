@@ -10,6 +10,7 @@
   <SettlementServices.Transport.TileDestination>World tile {0}</SettlementServices.Transport.TileDestination>
   <SettlementServices.Transport.SettlementDestination>Outside {0}</SettlementServices.Transport.SettlementDestination>
   <SettlementServices.Transport.Passengers>Passengers</SettlementServices.Transport.Passengers>
+  <SettlementServices.Transport.PassengerVehicle>Aboard {0}</SettlementServices.Transport.PassengerVehicle>
   <SettlementServices.Transport.Cargo>Loose cargo</SettlementServices.Transport.Cargo>
   <SettlementServices.Transport.PassengerMass>{0} kg including personal gear ({1} items)</SettlementServices.Transport.PassengerMass>
   <SettlementServices.Transport.AvailableStack>{0} available · {1}</SettlementServices.Transport.AvailableStack>
@@ -26,6 +27,8 @@
   <SettlementServices.Transport.FuelFare>Fuel ({0} units)   {1} silver</SettlementServices.Transport.FuelFare>
   <SettlementServices.Transport.Total>Total   {0} silver</SettlementServices.Transport.Total>
   <SettlementServices.Transport.Confirm>Pay and dispatch</SettlementServices.Transport.Confirm>
+  <SettlementServices.Transport.ParkingWarning>The caravan's vehicles will stay parked at {0}.</SettlementServices.Transport.ParkingWarning>
+  <SettlementServices.Transport.ConfirmParking>Pay {0} silver and dispatch? The caravan's vehicles will stay parked at {1}.</SettlementServices.Transport.ConfirmParking>
   <SettlementServices.Transport.AbandonedCargoWarning>All passengers are leaving. Unselected cargo left in the caravan will be lost.</SettlementServices.Transport.AbandonedCargoWarning>
   <SettlementServices.Transport.AbandonedCargoCount>{0} × {1}</SettlementServices.Transport.AbandonedCargoCount>
   <SettlementServices.Transport.ConfirmAbandonedCargo>Pay {0} silver and dispatch? The following cargo will be permanently lost.\n\n{1}</SettlementServices.Transport.ConfirmAbandonedCargo>
@@ -40,6 +43,7 @@
   <SettlementServices.Transport.DivertedWorld>The local landing is unavailable. Your chartered transport is landing on the booked world tile.</SettlementServices.Transport.DivertedWorld>
   <SettlementServices.Transport.Error.DedicatedDialog>Book transport in the visiting caravan’s Transport window.</SettlementServices.Transport.Error.DedicatedDialog>
   <SettlementServices.Transport.Error.Provider>Transport requires a live NPC settlement as its provider.</SettlementServices.Transport.Error.Provider>
+  <SettlementServices.Transport.Error.VehicleCompatibility>Vehicle Framework could not verify the vehicle caravan's movement or contents for this booking. Try dismounting passengers and moving the required cargo and silver to their inventories.</SettlementServices.Transport.Error.VehicleCompatibility>
   <SettlementServices.Transport.Error.ShuttleTech>Hiring a shuttle requires a Spacer or more advanced provider.</SettlementServices.Transport.Error.ShuttleTech>
   <SettlementServices.Transport.Error.Odyssey>Hiring a passenger shuttle requires Odyssey.</SettlementServices.Transport.Error.Odyssey>
   <SettlementServices.Transport.Error.VehicleDefs>The vehicle or fuel definitions are unavailable or invalid.</SettlementServices.Transport.Error.VehicleDefs>

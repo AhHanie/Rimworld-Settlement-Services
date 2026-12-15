@@ -20,6 +20,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
     {
         private static bool resolveAttempted;
         private static bool resolveFailed;
+        private static bool caravanBindingsResolved;
 
         private static Type vehiclePawnType;
         private static Type vehicleCaravanType;
@@ -64,26 +65,32 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
 
         internal static bool IsVehiclePawn(Thing thing)
         {
-            EnsureResolved();
+            EnsureCaravanBindings();
             return vehiclePawnType?.IsInstanceOfType(thing) == true;
         }
 
         internal static bool IsVehicleCaravan(Caravan caravan)
         {
-            EnsureResolved();
+            EnsureCaravanBindings();
             return vehicleCaravanType?.IsInstanceOfType(caravan) == true;
         }
 
-        public static bool IsStationaryVehicleCaravan(Caravan caravan)
+        public static bool IsStationaryVehicleCaravan(Caravan caravan) =>
+            TryGetVehicleCaravanMoving(caravan, out bool moving) && !moving;
+
+        internal static bool TryGetVehicleCaravanMoving(Caravan caravan, out bool moving)
         {
-            EnsureResolved();
+            EnsureCaravanBindings();
+            moving = false;
             if (caravan == null || vehicleCaravanType == null || !vehicleCaravanType.IsInstanceOfType(caravan)
                 || vehiclePatherField == null || vehiclePatherMovingProp == null) return false;
 
             try
             {
                 object pather = vehiclePatherField.GetValue(caravan);
-                return pather != null && vehiclePatherMovingProp.GetValue(pather) is bool moving && !moving;
+                if (pather == null || vehiclePatherMovingProp.GetValue(pather) is not bool value) return false;
+                moving = value;
+                return true;
             }
             catch (Exception)
             {
@@ -210,11 +217,10 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
         public static Thing FindVehicleContainingOccupant(Caravan caravan, Pawn pawn)
         {
             if (caravan == null || pawn == null) return null;
-            EnsureResolved();
-            if (resolveFailed) return null;
-
-            foreach (Thing vehicle in VehiclesInCaravan(caravan))
+            EnsureCaravanBindings();
+            foreach (Pawn vehicle in caravan.pawns.InnerListForReading)
             {
+                if (!IsVehiclePawn(vehicle) || vehicle.holdingOwner != caravan.pawns) continue;
                 if (ContainsOccupant(allPawnsAboardProp, vehicle, pawn) || ContainsOccupant(allInventoryPawnsProp, vehicle, pawn))
                     return vehicle;
             }
@@ -225,6 +231,8 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
         {
             Thing vehicle = FindVehicleContainingOccupant(caravan, pawn);
             if (vehicle == null) return false;
+            EnsureResolved();
+            if (removePawnMethod == null) return false;
 
             try
             {
@@ -242,7 +250,7 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
 
         private static bool ContainsOccupant(PropertyInfo occupantListProp, Thing vehicle, Pawn pawn)
         {
-            if (!(occupantListProp.GetValue(vehicle) is IEnumerable occupants)) return false;
+            if (!(occupantListProp?.GetValue(vehicle) is IEnumerable occupants)) return false;
             foreach (object occupant in occupants)
                 if (ReferenceEquals(occupant, pawn)) return true;
             return false;
@@ -285,16 +293,26 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
             return field?.GetValue(instance);
         }
 
-        private static void EnsureResolved()
+        private static void EnsureCaravanBindings()
         {
-            if (resolveAttempted) return;
-            resolveAttempted = true;
+            if (caravanBindingsResolved) return;
+            caravanBindingsResolved = true;
 
             vehiclePawnType = SettlementServicesModCompat.ResolveOptionalType("VehiclePawn", "Vehicles");
             vehicleCaravanType = SettlementServicesModCompat.ResolveOptionalType("VehicleCaravan", "Vehicles.World");
             Type vehiclePatherType = SettlementServicesModCompat.ResolveOptionalType("VehicleCaravan_PathFollower", "Vehicles.World");
             vehiclePatherField = vehicleCaravanType?.GetField("vehiclePather", BindingFlags.Public | BindingFlags.Instance);
             vehiclePatherMovingProp = vehiclePatherType?.GetProperty("Moving");
+            allPawnsAboardProp = vehiclePawnType?.GetProperty("AllPawnsAboard");
+            allInventoryPawnsProp = vehiclePawnType?.GetProperty("AllInventoryPawns");
+        }
+
+        private static void EnsureResolved()
+        {
+            if (resolveAttempted) return;
+            resolveAttempted = true;
+            EnsureCaravanBindings();
+
             compFueledTravelType = SettlementServicesModCompat.ResolveOptionalType("CompFueledTravel", "Vehicles");
             compUpgradeTreeType = SettlementServicesModCompat.ResolveOptionalType("CompUpgradeTree", "Vehicles");
             Type vehicleStatHandlerType = SettlementServicesModCompat.ResolveOptionalType("VehicleStatHandler", "Vehicles");
@@ -333,8 +351,6 @@ namespace Settlement_Services.Framework.Compat.VehicleFramework
 
             disembarkAllMethod = vehiclePawnType.GetMethod("DisembarkAll", Type.EmptyTypes);
             disembarkAllFromInventoryMethod = vehiclePawnType.GetMethod("DisembarkAllFromInventory", Type.EmptyTypes);
-            allPawnsAboardProp = vehiclePawnType.GetProperty("AllPawnsAboard");
-            allInventoryPawnsProp = vehiclePawnType.GetProperty("AllInventoryPawns");
             removePawnMethod = vehiclePawnType.GetMethod("RemovePawn", new[] { typeof(Pawn) });
 
             bool missingCore = statHandlerField == null || componentsField == null || statHandlerHealthPercentProp == null

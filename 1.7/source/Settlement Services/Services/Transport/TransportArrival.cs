@@ -299,7 +299,13 @@ namespace Settlement_Services.Services.Transport
 
         private static bool MoveToCaravan(Thing thing, Caravan caravan)
         {
-            if (thing is not Pawn pawn) return TransportDispatch.Move(thing, TransportBooking.FindCarrier(thing, TransportBooking.DirectPassengers(caravan)));
+            if (thing is not Pawn pawn)
+            {
+                ThingOwner receiver = TransportSources.Resolve(caravan).FindReceiver(thing);
+                if (!TransportDispatch.Move(thing, receiver)) return false;
+                TransportDispatch.RefreshReceivedGoods(caravan, receiver);
+                return true;
+            }
             if (pawn.Dead || !TransportDispatch.Move(pawn, caravan.pawns)) return false;
             if (!pawn.IsWorldPawn()) Find.WorldPawns.PassToWorld(pawn);
             return caravan.ContainsPawn(pawn) && pawn.IsWorldPawn();
@@ -364,7 +370,7 @@ namespace Settlement_Services.Services.Transport
 
             contract.recoveryManifest ??= contract.Payload.Select(t => t.LabelCap.ToString()).ToList().ToCommaList();
             Caravan origin = FindWorldObject<Caravan>(contract.sourceId);
-            bool canReturn = TransportBooking.IsStationaryReceiver(origin) && CaravanOwnershipRules.CaravanHasCapableOwner(origin);
+            bool canReturn = TransportBooking.IsStationaryReceiver(origin) && TransportSources.Resolve(origin).HasCapableOwner(origin.Faction);
             if (canReturn)
             {
                 foreach (Thing item in contract.Payload.OrderByDescending(t => t is Pawn).ToList()) MoveToCaravan(item, origin);
@@ -399,9 +405,12 @@ namespace Settlement_Services.Services.Transport
             {
                 Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
                 silver.stackCount = Math.Min(contract.refundRemaining, silver.def.stackLimit);
-                ThingOwner inventory = TransportBooking.FindCarrier(silver, TransportBooking.DirectPassengers(origin));
-                if (inventory != null && inventory.TryAdd(silver, canMergeWithExistingStacks: false))
+                ThingOwner inventory = TransportSources.Resolve(origin).FindReceiver(silver);
+                if (TransportDispatch.TryPlace(silver, inventory))
+                {
                     contract.refundRemaining -= silver.stackCount;
+                    TransportDispatch.RefreshReceivedGoods(origin, inventory);
+                }
                 else
                 {
                     silver.Destroy();
