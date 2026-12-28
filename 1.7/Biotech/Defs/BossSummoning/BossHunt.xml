@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Defs>
+
+  <QuestScriptDef>
+    <defName>SettlementServices_BossHunt</defName>
+    <randomlySelectable>false</randomlySelectable>
+    <autoAccept>true</autoAccept>
+    <sendAvailableLetter>false</sendAvailableLetter>
+    <endOnColonyMove>false</endOnColonyMove>
+    <affectedByPoints>false</affectedByPoints>
+    <root Class="Settlement_Services.Services.BossSummoning.QuestNode_Root_BossHunt" />
+  </QuestScriptDef>
+
+  <WorldObjectDef ParentName="Site">
+    <defName>SettlementServices_BossHuntSite</defName>
+    <label>boss hunt site</label>
+    <worldObjectClass>Settlement_Services.Services.BossSummoning.BossHuntSite</worldObjectClass>
+  </WorldObjectDef>
+
+  <SitePartDef>
+    <defName>SettlementServices_BossHuntEncounter</defName>
+    <label>boss hunt</label>
+    <description>A hostile boss group is holding this site.</description>
+    <expandingIconTexture>World/WorldObjects/Expanding/Mechanoids</expandingIconTexture>
+    <siteTexture>World/WorldObjects/Sites/GenericSite</siteTexture>
+    <disallowsAutomaticDetectionTimerStart>true</disallowsAutomaticDetectionTimerStart>
+    <gravShipsCanLandOn>true</gravShipsCanLandOn>
+  </SitePartDef>
+
+  <GenStepDef>
+    <defName>SettlementServices_BossHuntEncounter</defName>
+    <linkWithSite>SettlementServices_BossHuntEncounter</linkWithSite>
+    <order>1600</order>
+    <genStep Class="Settlement_Services.Services.BossSummoning.GenStep_BossHunt" />
+  </GenStepDef>
+
+</Defs>

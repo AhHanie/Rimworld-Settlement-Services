@@ -84,6 +84,13 @@ namespace Settlement_Services.Framework
                 return false;
             }
 
+            string workerQuoteChange = def.Worker.QuoteChangeError(quote, plan.Quote);
+            if (workerQuoteChange != null)
+            {
+                job.lastErrorKey = workerQuoteChange;
+                return false;
+            }
+
             if (!StableFeedQuote.Matches(quote, plan.Quote)
                 || (plan.Quote.Stabling != null && (job.settlementWorldObjectId != request.settlement.ID
                     || job.requesterCaravanId != request.negotiator?.GetCaravan()?.ID
@@ -302,7 +309,7 @@ namespace Settlement_Services.Framework
             ServiceEventRollService.RollAndPresent(domain, def, job, ctx.ForUnitIndex(job.eventTargetIndex));
 
             if (duration <= 0) SettlementServiceJobScheduler.CompleteJob(domain, def, job, ctx);
-            return true;
+            return job.status != ServiceJobStatus.Failed;
         }
 
         private static ServiceStartResult StartUnits(SettlementServiceDef def, ServiceJobContext ctx, List<TargetSnapshot> targets)

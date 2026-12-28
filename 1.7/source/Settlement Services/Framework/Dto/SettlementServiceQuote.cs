@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Verse;
 using Settlement_Services.Framework.Stabling;
+using Settlement_Services.Services.BossSummoning;
 
 namespace Settlement_Services.Framework.Dto
 {
@@ -14,6 +15,7 @@ namespace Settlement_Services.Framework.Dto
         public int unitPrice;
         public int stableFeedPrepayment;
         internal StableFeedQuote Stabling;
+        internal BossHuntQuote BossHunt;
 
         public int podCount;
         public int podDeliveryCost;
@@ -43,6 +45,7 @@ namespace Settlement_Services.Framework.Dto
             Scribe_Values.Look(ref unitCount, "unitCount", 1);
             Scribe_Values.Look(ref unitPrice, "unitPrice");
             Scribe_Values.Look(ref stableFeedPrepayment, "stableFeedPrepayment");
+            Scribe_Deep.Look(ref BossHunt, "bossHunt");
             Scribe_Values.Look(ref podCount, "podCount");
             Scribe_Values.Look(ref podDeliveryCost, "podDeliveryCost");
             Scribe_Values.Look(ref podMassBound, "podMassBound");

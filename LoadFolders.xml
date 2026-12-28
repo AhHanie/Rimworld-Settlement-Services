@@ -28,6 +28,8 @@
     <li IfModActive="ferny.ProgressionEducation">1.7/ProgressionEducation</li>
     <li IfModActive="GhostData.lifelessons">1.7/LifeLessons</li>
     <li IfModActive="Ludeon.RimWorld.Biotech">1.7/Biotech</li>
+    <li IfModActiveAll="Ludeon.RimWorld.Biotech,sarg.alphamechs">1.7/AlphaMechs</li>
+    <li IfModActiveAll="Ludeon.RimWorld.Biotech,Aoba.DeadManSwitch.Core">1.7/DMS2</li>
     <li IfModActive="Ludeon.RimWorld.Ideology">1.7/Ideology</li>
     <li IfModActive="Ludeon.RimWorld.Royalty">1.7/Royalty</li>
     <li IfModActive="Ludeon.RimWorld.Anomaly">1.7/Anomaly</li>

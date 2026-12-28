@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Defs>
+
+  <Settlement_Services.Services.BossSummoning.BossSummonOptionDef MayRequire="Aoba.DeadManSwitch.Core">
+    <defName>SettlementServices_BossSummon_Sergeant</defName>
+    <bossgroup>DMS_Sergeant</bossgroup>
+    <caller>DMS_EncryptedTransmitter</caller>
+    <encounterFaction>DMS_Legacy</encounterFaction>
+    <requiresMechanitor>false</requiresMechanitor>
+    <requiresRecipeResearch>true</requiresRecipeResearch>
+  </Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+
+  <Settlement_Services.Services.BossSummoning.BossSummonOptionDef MayRequire="Aoba.DeadManSwitch.Core">
+    <defName>SettlementServices_BossSummon_Geochelone</defName>
+    <bossgroup>DMS_Geochelone</bossgroup>
+    <caller>DMS_DecoyRadio</caller>
+    <encounterFaction>DMS_Legacy</encounterFaction>
+    <requiresMechanitor>false</requiresMechanitor>
+  </Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+
+  <Settlement_Services.Services.BossSummoning.BossSummonOptionDef MayRequire="Aoba.DeadManSwitch.Core">
+    <defName>SettlementServices_BossSummon_Tarbosaurus</defName>
+    <bossgroup>DMS_Tarbosaurus</bossgroup>
+    <caller>DMS_DecoyRadar</caller>
+    <encounterFaction>DMS_Legacy</encounterFaction>
+    <requiresMechanitor>false</requiresMechanitor>
+  </Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+
+  <Settlement_Services.Services.BossSummoning.BossSummonOptionDef MayRequire="Aoba.DeadManSwitch.Core">
+    <defName>SettlementServices_BossSummon_ClusterWeaver</defName>
+    <bossgroup>DMS_ClusterWeaver</bossgroup>
+    <caller>DMS_DecoyTransmitter</caller>
+    <encounterFaction>DMS_Legacy</encounterFaction>
+    <requiresMechanitor>false</requiresMechanitor>
+  </Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+
+</Defs>

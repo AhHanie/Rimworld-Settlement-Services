@@ -80,6 +80,10 @@ namespace Settlement_Services.UI
             if (!StableFeedQuote.Matches(quote, freshQuote))
                 return Reject(StableFeedQuote.ChangedKey, out failureMessage);
 
+            string workerQuoteChange = session.def.Worker.QuoteChangeError(quote, freshQuote);
+            if (workerQuoteChange != null)
+                return Reject(workerQuoteChange, out failureMessage);
+
             if (freshQuote.totalCost != quote.totalCost)
             {
                 if (payment.IsBarter)
@@ -107,6 +111,7 @@ namespace Settlement_Services.UI
             {
                 string reasonKey = domain.GetJob(job.jobId)?.lastErrorKey;
                 Reject(reasonKey ?? "SettlementServices.Message.RequestFailed", out failureMessage);
+                // Payment was accepted. Close any barter dialog so its transferred goods cannot be reused.
                 return true;
             }
 

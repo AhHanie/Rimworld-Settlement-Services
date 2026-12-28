@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Defs>
+
+  <Settlement_Services.Services.BossSummoning.BossSummonOptionDef MayRequire="sarg.alphamechs">
+    <defName>SettlementServices_BossSummon_Infernus</defName>
+    <bossgroup>AM_BossGroupDefInfernus</bossgroup>
+    <caller>AM_InfernusMechlinkBooster</caller>
+    <encounterFaction>Mechanoid</encounterFaction>
+  </Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+
+  <Settlement_Services.Services.BossSummoning.BossSummonOptionDef MayRequire="sarg.alphamechs">
+    <defName>SettlementServices_BossSummon_WarEmpress</defName>
+    <bossgroup>AM_BossGroupDefWarEmpress</bossgroup>
+    <caller>AM_WarEmpressMechlinkBooster</caller>
+    <encounterFaction>Mechanoid</encounterFaction>
+  </Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+
+  <Settlement_Services.Services.BossSummoning.BossSummonOptionDef MayRequire="sarg.alphamechs">
+    <defName>SettlementServices_BossSummon_Apoptosis</defName>
+    <bossgroup>AM_BossGroupDefApoptosis</bossgroup>
+    <caller>AM_ApoptosisMechlinkBooster</caller>
+    <encounterFaction>Mechanoid</encounterFaction>
+  </Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+
+</Defs>

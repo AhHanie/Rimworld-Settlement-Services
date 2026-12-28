@@ -102,6 +102,8 @@ namespace Settlement_Services.Framework
 
             if (!SettlementServiceValidator.Validate(def, request, out errorKey)) return false;
             if (!SettlementServiceOrchestrator.TierGoodwillMet(def, request, out errorKey)) return false;
+            errorKey = def.Worker.ValidateRequest(request);
+            if (errorKey != null) return false;
             if (!TryBuildUnits(def, request, out List<SettlementServiceRequest> units, out errorKey)) return false;
             errorKey = StableDeparture.Validate(def, request);
             if (errorKey != null) return false;
@@ -216,6 +218,7 @@ namespace Settlement_Services.Framework
             }
 
             if (includeInputPlan) inputPlan = new ServiceInputPlan { stockConsumed = stockConsumed, playerSuppliedConsumed = playerSuppliedConsumed, specialStockReservations = specialStockReservations };
+            def.Worker.PrepareQuote(request, quote);
             workerData = acceptedWorkerData;
             errorKey = null;
             return true;

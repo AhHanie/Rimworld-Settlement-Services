@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Defs>
+
+  <Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+    <defName>SettlementServices_BossSummon_Diabolus</defName>
+    <bossgroup>Diabolus</bossgroup>
+    <caller>CommsConsole</caller>
+    <encounterFaction>Mechanoid</encounterFaction>
+    <consumesCaller>false</consumesCaller>
+  </Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+
+  <Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+    <defName>SettlementServices_BossSummon_Warqueen</defName>
+    <bossgroup>Warqueen</bossgroup>
+    <caller>BurnoutMechlinkBooster</caller>
+    <encounterFaction>Mechanoid</encounterFaction>
+  </Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+
+  <Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+    <defName>SettlementServices_BossSummon_Apocriton</defName>
+    <bossgroup>Apocriton</bossgroup>
+    <caller>MechbandDish</caller>
+    <encounterFaction>Mechanoid</encounterFaction>
+  </Settlement_Services.Services.BossSummoning.BossSummonOptionDef>
+
+</Defs>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<LanguageData>
+  <SettlementServices.BossHunt.BossChoice>Boss to summon</SettlementServices.BossHunt.BossChoice>
+  <SettlementServices.BossHunt.SelectBoss>Choose one boss to summon.</SettlementServices.BossHunt.SelectBoss>
+  <SettlementServices.BossHunt.Wave>Wave {0}\n{1}</SettlementServices.BossHunt.Wave>
+  <SettlementServices.BossHunt.Loot>Expected drop on death: {0}. Recover it from the battlefield.</SettlementServices.BossHunt.Loot>
+  <SettlementServices.BossHunt.Unavailable>This boss hunt is no longer available.</SettlementServices.BossHunt.Unavailable>
+  <SettlementServices.BossHunt.InPerson>A player caravan must be at the selling settlement to book a hunt.</SettlementServices.BossHunt.InPerson>
+  <SettlementServices.BossHunt.InvalidRequest>Book this hunt without supplied ingredients, boarding, or pod delivery.</SettlementServices.BossHunt.InvalidRequest>
+  <SettlementServices.BossHunt.MechanitorRequired>Your faction needs a living, active mechanitor to summon this boss.</SettlementServices.BossHunt.MechanitorRequired>
+  <SettlementServices.BossHunt.ResearchRequired>Finish the caller's required research to summon this boss.</SettlementServices.BossHunt.ResearchRequired>
+  <SettlementServices.BossHunt.MissingProjects>Research still needed: {0}.</SettlementServices.BossHunt.MissingProjects>
+  <SettlementServices.BossHunt.FactionUnavailable>The faction for this boss group is unavailable or is no longer hostile.</SettlementServices.BossHunt.FactionUnavailable>
+  <SettlementServices.BossHunt.Peaceful>Your difficulty settings must allow violent quests to book a boss hunt.</SettlementServices.BossHunt.Peaceful>
+  <SettlementServices.BossHunt.Active>You already have a paid boss hunt.</SettlementServices.BossHunt.Active>
+  <SettlementServices.BossHunt.Incoming>A summoned boss group is already on its way.</SettlementServices.BossHunt.Incoming>
+  <SettlementServices.BossHunt.Cooldown>Another boss group was summoned recently. Wait for the shared summoning cooldown to end.</SettlementServices.BossHunt.Cooldown>
+  <SettlementServices.BossHunt.NoSite>No reachable hunt site is available near this settlement.</SettlementServices.BossHunt.NoSite>
+  <SettlementServices.BossHunt.QuoteChanged>The boss, next wave, or price changed. Review the updated quote before booking.</SettlementServices.BossHunt.QuoteChanged>
+  <SettlementServices.BossHunt.PublicationFailed>The enclave could not establish the hunt site. Your payment was refunded.</SettlementServices.BossHunt.PublicationFailed>
+  <SettlementServices.BossHunt.ServiceFee>Service fee after adjustments</SettlementServices.BossHunt.ServiceFee>
+  <SettlementServices.BossHunt.ReusableCaller>Materials for {0} (reusable caller)</SettlementServices.BossHunt.ReusableCaller>
+  <SettlementServices.BossHunt.CallerIngredients>{0} ({1})</SettlementServices.BossHunt.CallerIngredients>
+  <SettlementServices.BossHunt.Materials>Materials for {0}</SettlementServices.BossHunt.Materials>
+  <SettlementServices.BossHunt.SiteTitle>{0} hunt site</SettlementServices.BossHunt.SiteTitle>
+  <SettlementServices.BossHunt.QuestName>Hunt for {0}</SettlementServices.BossHunt.QuestName>
+  <SettlementServices.BossHunt.UnnamedSeller>The mechanitor enclave</SettlementServices.BossHunt.UnnamedSeller>
+  <SettlementServices.BossHunt.UnnamedFactionSeller>The mechanitor enclave of {0}</SettlementServices.BossHunt.UnnamedFactionSeller>
+  <SettlementServices.BossHunt.LegacySellerIntro>{0} has drawn</SettlementServices.BossHunt.LegacySellerIntro>
+  <SettlementServices.BossHunt.QuestDescription>{0} has drawn {1} and its escorts to {2}. Enter the site within {3} and kill every boss in the wave. The escorts will defend the site, but you can leave once the bosses are dead.\n\nExpected enemies\n{4}\n\nRecover any {5} left on the map after the fight.</SettlementServices.BossHunt.QuestDescription>
+  <SettlementServices.BossHunt.Published>Boss hunt established: {0}</SettlementServices.BossHunt.Published>
+  <SettlementServices.BossHunt.Progress>Bosses defeated: {0} of {1}</SettlementServices.BossHunt.Progress>
+  <SettlementServices.BossHunt.TimeRemaining>Time left to enter the site: {0}</SettlementServices.BossHunt.TimeRemaining>
+  <SettlementServices.BossHunt.Succeeded>{0} succeeded. Every boss in the wave is dead. Collect any drops before leaving the site.</SettlementServices.BossHunt.Succeeded>
+  <SettlementServices.BossHunt.Abandoned>{0} failed. The site was lost or abandoned before every boss in the wave died.</SettlementServices.BossHunt.Abandoned>
+  <SettlementServices.BossHunt.Expired>{0} expired before you entered the site.</SettlementServices.BossHunt.Expired>
+  <SettlementServices.BossHunt.Refunded>{0} ended because the encounter could not be fought. The service was refunded in silver.</SettlementServices.BossHunt.Refunded>
+  <SettlementServices.BossHunt.EncounterFailed>{0} ended because the encounter could not be fought.</SettlementServices.BossHunt.EncounterFailed>
+</LanguageData>

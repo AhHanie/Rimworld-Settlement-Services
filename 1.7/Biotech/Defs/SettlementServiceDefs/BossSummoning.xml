@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Defs>
+
+  <Settlement_Services.Framework.Defs.SettlementServiceDef>
+    <defName>SettlementService_BossSummoning</defName>
+    <label>boss summoning</label>
+    <description>Pay the mechanitor enclave to draw out a boss group at a nearby site. Travel there with a strike team and defeat every boss in the wave.</description>
+    <category>SettlementService_Technical</category>
+    <workerClass>Settlement_Services.Services.BossSummoning.BossSummoningServiceWorker</workerClass>
+    <requiredTechLevel>Spacer</requiredTechLevel>
+    <requiredCapabilityTags>
+      <li>MechanitorServices</li>
+    </requiredCapabilityTags>
+    <minimumCost>250</minimumCost>
+    <wealthScale>0.005</wealthScale>
+    <duration>0</duration>
+    <hideExpectedDuration>true</hideExpectedDuration>
+    <eventChancePct>0</eventChancePct>
+    <targetRule>None</targetRule>
+    <batchMode>None</batchMode>
+    <allowRemoteDiscovery>false</allowRemoteDiscovery>
+    <allowRemoteRequest>false</allowRemoteRequest>
+    <iconTexPath>SettlementServices/UI/Icons/boss</iconTexPath>
+    <modExtensions>
+      <li Class="Settlement_Services.Services.BossSummoning.BossHuntSettings">
+        <minDistance>4</minDistance>
+        <preferredMaxDistance>8</preferredMaxDistance>
+        <maxDistance>12</maxDistance>
+        <daysToEnter>15</daysToEnter>
+      </li>
+    </modExtensions>
+  </Settlement_Services.Framework.Defs.SettlementServiceDef>
+
+</Defs>

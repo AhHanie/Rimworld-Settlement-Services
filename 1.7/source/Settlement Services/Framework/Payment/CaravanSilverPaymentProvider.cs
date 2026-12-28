@@ -4,6 +4,7 @@ using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
+using Settlement_Services.Domain;
 using Settlement_Services.Framework.Dto;
 using Settlement_Services.Framework.Workers;
 
@@ -48,12 +49,14 @@ namespace Settlement_Services.Framework.Payment
             return true;
         }
 
-        public void Refund(int amount, ServiceJobContext ctx)
+        public void Refund(int amount, ServiceJobContext ctx) => Refund(amount, ctx.Job.requesterCaravanId, ctx.Domain);
+
+        internal void Refund(int amount, int caravanId, SettlementServicesWorldComponent domain)
         {
-            Caravan caravan = ResolveRequesterCaravan(ctx);
+            Caravan caravan = Find.WorldObjects.Caravans.FirstOrDefault(c => c.ID == caravanId);
             if (caravan == null)
             {
-                HomeColonySilverPaymentProvider.Instance.Refund(amount, ctx);
+                if (!HomeColonySilverPaymentProvider.Instance.TryPlaceRefund(amount)) domain.QueuePendingHomeSilverRefund(amount);
                 return;
             }
 
@@ -72,10 +75,5 @@ namespace Settlement_Services.Framework.Payment
             }
         }
 
-        private static Caravan ResolveRequesterCaravan(ServiceJobContext ctx)
-        {
-            if (ctx.Job.requesterCaravanId < 0) return null;
-            return Find.WorldObjects.Caravans.FirstOrDefault(c => c.ID == ctx.Job.requesterCaravanId);
-        }
     }
 }

@@ -29,7 +29,13 @@ namespace Settlement_Services.Framework.Workers
 
         public virtual object BuildAcceptedData(SettlementServiceRequest request, SettlementServiceQuote quote) => null;
 
+        public virtual string ValidateRequest(SettlementServiceRequest request) => null;
+
         public virtual string ValidateUnitRequest(SettlementServiceRequest request) => null;
+
+        public virtual void PrepareQuote(SettlementServiceRequest request, SettlementServiceQuote quote) { }
+
+        public virtual string QuoteChangeError(SettlementServiceQuote displayed, SettlementServiceQuote fresh) => null;
 
         public abstract ServiceStartResult Start(ServiceJobContext ctx);
 
