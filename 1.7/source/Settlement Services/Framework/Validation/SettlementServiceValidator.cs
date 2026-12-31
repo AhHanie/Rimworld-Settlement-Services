@@ -66,6 +66,9 @@ namespace Settlement_Services.Framework.Validation
                 if (def.requiredTechLevel != TechLevel.Undefined && faction.def.techLevel < def.requiredTechLevel)
                 { errorKey = "SettlementServices.Error.TechLevelTooLow"; return false; }
 
+                if (def.maxTechLevel != TechLevel.Undefined && faction.def.techLevel > def.maxTechLevel)
+                { errorKey = "SettlementServices.Error.TechLevelTooHigh"; return false; }
+
                 if (!def.requiredFactionTags.NullOrEmpty() && !def.requiredFactionTags.Contains(faction.def.categoryTag))
                 { errorKey = "SettlementServices.Error.FactionTypeNotEligible"; return false; }
             }

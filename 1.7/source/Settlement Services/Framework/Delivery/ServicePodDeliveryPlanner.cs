@@ -138,6 +138,7 @@ namespace Settlement_Services.Framework.Delivery
             plan = null;
             ServicePodDeliverySelection selection = request.podDelivery;
 
+            if (!def.allowPodDelivery) { errorKey = UnavailableKey; return false; }
             if (!IsTechEligible(request.settlement)) { errorKey = TechTooLowKey; return false; }
             if (PlayerHomeMaps().Count == 0) { errorKey = NoHomeMapKey; return false; }
             if (selection == null || !selection.HasDestination) { errorKey = NoDestinationKey; return false; }

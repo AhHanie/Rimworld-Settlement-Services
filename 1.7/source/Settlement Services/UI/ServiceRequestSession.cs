@@ -8,6 +8,7 @@ using Settlement_Services.Domain;
 using Settlement_Services.Framework.Delivery;
 using Settlement_Services.Framework.Defs;
 using Settlement_Services.Framework.Dto;
+using Settlement_Services.Services.Warcasket;
 
 namespace Settlement_Services.UI
 {
@@ -25,6 +26,7 @@ namespace Settlement_Services.UI
         public int quantity = 1;
         public string selectedTierKey;
         public readonly List<string> selectedOptionKeys = new List<string>();
+        internal WarcasketColors? warcasketColors;
         public readonly List<ThingDefCountClass> playerSuppliedInputs = new List<ThingDefCountClass>();
         public readonly List<CraftingCommissionLine> craftingCommissionLines = new List<CraftingCommissionLine>();
         public int craftingCrafterCount = 1;
@@ -90,6 +92,7 @@ namespace Settlement_Services.UI
                 playerSuppliedInputs = new List<ThingDefCountClass>(playerSuppliedInputs),
                 selectedTierKey = selectedTierKey,
                 selectedOptionKeys = new List<string>(selectedOptionKeys),
+                warcasketColors = warcasketColors,
                 targetOptionSelections = perTargetOptions ? BuildTargetOptionSelections() : new List<ServiceTargetOptionSelection>(),
                 craftingCommissionLines = craftingCommissionLines.Select(l => l.Clone()).ToList(),
                 craftingCrafterCount = craftingCrafterCount,

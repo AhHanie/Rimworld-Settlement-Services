@@ -16,6 +16,8 @@ using Settlement_Services.Services.Construction;
 using Settlement_Services.Services.Crafting;
 using Settlement_Services.Services.Genetics;
 using Settlement_Services.Services.Market;
+using Settlement_Services.Services.Warcasket;
+using Settlement_Services.UI.Warcasket;
 
 namespace Settlement_Services.UI
 {
@@ -26,20 +28,22 @@ namespace Settlement_Services.UI
         private readonly List<ThingDef> buildingEligibleBuildings;
         private readonly bool isLocalMarket;
         private readonly LocalMarketServiceWorker marketWorker;
+        private readonly WarcasketCustomizationPanel warcasketPanel;
         private Vector2 scrollPosition;
         private float scrollHeight;
         private string quantityBuffer;
         private string crafterCountBuffer;
-        private readonly Dictionary<string, string> craftingMaterialBuffers = new Dictionary<string, string>();
+        private readonly Dictionary<string, string> materialInputBuffers = new Dictionary<string, string>();
 
         private List<ServiceDisplayOption> sharedDisplayOptions;
 
         private const int MaxDisplayedCrafterWorkloads = 6;
         private const float CapacityStripGap = 4f;
+        private const float WarcasketFooterHeight = 24f;
 
         private static readonly Vector2 DefaultSize = new Vector2(700f, 620f);
 
-        public override Vector2 InitialSize => craftingEligibleRecipes != null
+        public override Vector2 InitialSize => craftingEligibleRecipes != null || warcasketPanel != null
             ? ServiceWindowSizing.MainClampedToScreen
             : DefaultSize;
 
@@ -56,6 +60,9 @@ namespace Settlement_Services.UI
             if (session.def.Worker is BuildingCommissionServiceWorker)
                 buildingEligibleBuildings = BuildingCommissionCatalog.EligibleBuildings(session.settlement).ToList();
 
+            if (session.def.Worker is WarcasketEntombmentServiceWorker)
+                warcasketPanel = new WarcasketCustomizationPanel();
+
             marketWorker = session.def.Worker as LocalMarketServiceWorker;
             isLocalMarket = marketWorker != null;
 
@@ -63,17 +70,25 @@ namespace Settlement_Services.UI
                 session.selectedTierKey = session.def.priorityTiers.Find(t => t.isDefaultTier)?.key;
         }
 
+        public override void PostClose()
+        {
+            warcasketPanel?.Dispose();
+            base.PostClose();
+        }
+
         public override void DoWindowContents(Rect inRect)
         {
             bool isCrafting = craftingEligibleRecipes != null;
             bool isConstruction = buildingEligibleBuildings != null;
-            List<StockInputRow> stockRows = isCrafting ? new List<StockInputRow>() : ServiceStockInputPicker.BuildRows(session);
+            var warcasket = session.def.Worker as WarcasketEntombmentServiceWorker;
+            List<StockInputRow> stockRows = isCrafting || warcasket != null ? new List<StockInputRow>() : ServiceStockInputPicker.BuildRows(session);
 
             sharedDisplayOptions = null;
             bool showCapacity = CaravanCapacityPreview.CanShowFor(session);
             float capacityStripHeight = showCapacity ? CaravanCapacityDisplay.Height + CapacityStripGap : 0f;
 
-            Rect bodyRect = new Rect(inRect.x, inRect.y, inRect.width, inRect.height - 45f - capacityStripHeight);
+            float footerHeight = 45f + (warcasket == null ? 0f : WarcasketFooterHeight);
+            Rect bodyRect = new Rect(inRect.x, inRect.y, inRect.width, inRect.height - footerHeight - capacityStripHeight);
             Rect viewRect = new Rect(0f, 0f, bodyRect.width - 16f, Mathf.Max(bodyRect.height, scrollHeight));
             Widgets.BeginScrollView(bodyRect, ref scrollPosition, viewRect);
 
@@ -83,7 +98,7 @@ namespace Settlement_Services.UI
             listing.maxOneColumn = true;
             listing.Begin(contentRect);
 
-            if (isCrafting) Text.Font = GameFont.Medium;
+            if (isCrafting || warcasket != null) Text.Font = GameFont.Medium;
             listing.Label(session.def.LabelCap);
             Text.Font = GameFont.Small;
             listing.Label(session.def.description);
@@ -105,7 +120,15 @@ namespace Settlement_Services.UI
             if (stockRows.Count > 0) DrawStockInputSection(listing, stockRows);
             if (!session.def.priorityTiers.NullOrEmpty()) DrawTierSection(listing);
             if (isCrafting) DrawCraftingCrafterSection(listing);
-            DrawOptionsSection(listing);
+            if (warcasket == null) DrawOptionsSection(listing);
+            if (warcasket != null)
+            {
+                warcasketPanel.Draw(listing, session, warcasket);
+                stockRows = ServiceStockInputPicker.BuildRows(session);
+                ServiceStockInputPicker.ApplyTo(session, stockRows, clearStale: true);
+                if (stockRows.Count > 0) DrawStockInputSection(listing, stockRows, allowDirectEntry: true);
+                foreach (string line in warcasket.MaterialSummary(session.BuildRequest())) listing.Label(line);
+            }
             DrawWorkerSummarySection(listing);
             StableBookingUi.DrawSelection(listing, session);
             ServicePodDeliveryUi.Draw(listing, session, isCrafting || isConstruction, this);
@@ -173,6 +196,7 @@ namespace Settlement_Services.UI
             bool batchTargets = session.def.EffectiveBatchMode == ServiceBatchMode.Targets;
             bool underMax = session.def.maxBatchCount <= 0 || session.targets.Count < session.def.maxBatchCount;
             bool canAddMore = (batchTargets || session.targets.Count == 0) && underMax;
+            if (warcasketPanel != null && !canAddMore) return;
 
             Color prevColor = GUI.color;
             if (!canAddMore) GUI.color = Color.gray;
@@ -549,12 +573,12 @@ namespace Settlement_Services.UI
                 CraftingMaterialPreviewBuilder.SetPlayerSupplied(session, row.thingDef, row.playerSupplied - 1);
 
             string bufferKey = row.thingDef.defName;
-            craftingMaterialBuffers.TryGetValue(bufferKey, out string buffer);
+            materialInputBuffers.TryGetValue(bufferKey, out string buffer);
             if (buffer == null || !int.TryParse(buffer, out int bufferedValue) || bufferedValue != row.playerSupplied)
                 buffer = row.playerSupplied.ToString();
             int fieldValue = row.playerSupplied;
             Widgets.TextFieldNumeric(amountRect, ref fieldValue, ref buffer, 0, max);
-            craftingMaterialBuffers[bufferKey] = buffer;
+            materialInputBuffers[bufferKey] = buffer;
             if (fieldValue != row.playerSupplied)
                 CraftingMaterialPreviewBuilder.SetPlayerSupplied(session, row.thingDef, fieldValue);
 
@@ -564,7 +588,7 @@ namespace Settlement_Services.UI
             listing.Gap(4f);
         }
 
-        private void DrawStockInputSection(Listing_Standard listing, List<StockInputRow> stockRows)
+        private void DrawStockInputSection(Listing_Standard listing, List<StockInputRow> stockRows, bool allowDirectEntry = false)
         {
             listing.Label("SettlementServices.Label.SuppliedInputs".Translate());
             bool changed = false;
@@ -579,10 +603,24 @@ namespace Settlement_Services.UI
 
                 Widgets.Label(labelRect, $"{row.thingDef.LabelCap} (0-{max})");
                 if (Widgets.ButtonText(minusRect, "-") && row.suppliedAmount > 0) { row.suppliedAmount--; changed = true; }
-                TextAnchor prevAnchor = Text.Anchor;
-                Text.Anchor = TextAnchor.MiddleCenter;
-                Widgets.Label(amountRect, row.suppliedAmount.ToString());
-                Text.Anchor = prevAnchor;
+                if (allowDirectEntry)
+                {
+                    string key = row.thingDef.defName;
+                    materialInputBuffers.TryGetValue(key, out string buffer);
+                    if (buffer == null || !int.TryParse(buffer, out int bufferedValue) || bufferedValue != row.suppliedAmount)
+                        buffer = row.suppliedAmount.ToString();
+                    int previous = row.suppliedAmount;
+                    Widgets.TextFieldNumeric(amountRect, ref row.suppliedAmount, ref buffer, 0, max);
+                    materialInputBuffers[key] = buffer;
+                    changed |= row.suppliedAmount != previous;
+                }
+                else
+                {
+                    TextAnchor prevAnchor = Text.Anchor;
+                    Text.Anchor = TextAnchor.MiddleCenter;
+                    Widgets.Label(amountRect, row.suppliedAmount.ToString());
+                    Text.Anchor = prevAnchor;
+                }
                 if (Widgets.ButtonText(plusRect, "+") && row.suppliedAmount < max) { row.suppliedAmount++; changed = true; }
 
                 listing.Gap(4f);
@@ -1011,6 +1049,9 @@ namespace Settlement_Services.UI
                     listing.Label($"{lineItem.DisplayLabel}: {lineItem.amount}");
             }
 
+            if (quote.Warcasket != null)
+                listing.Label("SettlementServices.Warcasket.LaborSubtotal".Translate(quote.BaseCost - quote.Warcasket.materialCost));
+
             if (quote.unitCount > 1)
             {
                 bool perUnitCostsDiffer = quote.perUnitQuotes.Count > 1
@@ -1030,10 +1071,15 @@ namespace Settlement_Services.UI
             }
 
             if (quote.Stabling != null) listing.Label(StableBookingUi.QuoteDetails(quote));
-            listing.Label("SettlementServices.Label.TotalCost".Translate(quote.totalCost));
-            if (!isLocalMarket && !session.def.hideExpectedDuration)
-                listing.Label((session.def.durationLabelKey ?? "SettlementServices.Label.ExpectedDuration").Translate(quote.expectedDurationTicks.ToStringTicksToPeriod()));
+            if (quote.Warcasket == null)
+            {
+                listing.Label("SettlementServices.Label.TotalCost".Translate(quote.totalCost));
+                if (!isLocalMarket && !session.def.hideExpectedDuration) listing.Label(ExpectedDurationLabel(quote));
+            }
         }
+
+        private TaggedString ExpectedDurationLabel(SettlementServiceQuote quote) =>
+            (session.def.durationLabelKey ?? "SettlementServices.Label.ExpectedDuration").Translate(quote.expectedDurationTicks.ToStringTicksToPeriod());
 
         private void DrawBottomButtons(Rect inRect, SettlementServiceQuote quote)
         {
@@ -1063,6 +1109,16 @@ namespace Settlement_Services.UI
             Rect silverRect = new Rect(cancelRect.xMax + gap, y, widths[1], 35f);
             Rect barterRect = new Rect(silverRect.xMax + gap, y, widths[2], 35f);
 
+            if (quote.IsValid && quote.Warcasket != null)
+            {
+                float summaryY = y - WarcasketFooterHeight;
+                float columnWidth = (inRect.width - gap) * 0.5f;
+                Widgets.LabelEllipses(new Rect(inRect.x, summaryY, columnWidth, WarcasketFooterHeight),
+                    "SettlementServices.Label.TotalCost".Translate(quote.totalCost));
+                if (!session.def.hideExpectedDuration)
+                    Widgets.LabelEllipses(new Rect(inRect.x + columnWidth + gap, summaryY, columnWidth, WarcasketFooterHeight), ExpectedDurationLabel(quote));
+            }
+
             if (Widgets.ButtonText(cancelRect, labels[0])) Close();
 
             bool targetOk = session.def.targetRule == ServiceTargetRule.None || session.targets.Count > 0;
@@ -1084,6 +1140,9 @@ namespace Settlement_Services.UI
 
         private bool RequiredOptionsSatisfied()
         {
+            if (session.def.Worker is WarcasketEntombmentServiceWorker warcasket)
+                return warcasket.OptionsReady(session.BuildRequest());
+
             if (session.def.Worker.UsesPerTargetOptionSelections)
             {
                 return session.targets.Count > 0

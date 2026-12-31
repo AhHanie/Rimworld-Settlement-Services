@@ -500,20 +500,20 @@
       </li>
       <li>
         <thingDefName>DevilstrandCloth</thingDefName>
-        <capacity>30</capacity>
+        <capacity>100</capacity>
         <refreshAmount>2</refreshAmount>
         <refreshIntervalTicks>60000</refreshIntervalTicks>
         <minFactionTechLevel>Neolithic</minFactionTechLevel>
         <techLevelTiers>
           <li>
             <minFactionTechLevel>Industrial</minFactionTechLevel>
-            <capacity>60</capacity>
+            <capacity>200</capacity>
             <refreshAmount>4</refreshAmount>
             <refreshIntervalTicks>60000</refreshIntervalTicks>
           </li>
           <li>
             <minFactionTechLevel>Spacer</minFactionTechLevel>
-            <capacity>120</capacity>
+            <capacity>300</capacity>
             <refreshAmount>8</refreshAmount>
             <refreshIntervalTicks>60000</refreshIntervalTicks>
           </li>

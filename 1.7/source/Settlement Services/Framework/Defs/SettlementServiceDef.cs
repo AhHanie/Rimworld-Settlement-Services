@@ -15,6 +15,7 @@ namespace Settlement_Services.Framework.Defs
         public bool enabledByDefault = true;
 
         public TechLevel requiredTechLevel = TechLevel.Undefined;
+        public TechLevel maxTechLevel = TechLevel.Undefined;
 
         public List<string> requiredFactionTags;
         public List<FactionDef> allowedFactionDefs;
@@ -44,6 +45,7 @@ namespace Settlement_Services.Framework.Defs
 
         public bool allowRemoteDiscovery = false;
         public bool allowRemoteRequest = false;
+        public bool allowPodDelivery = true;
 
         public bool allowGroupTarget = false;
 
@@ -87,6 +89,8 @@ namespace Settlement_Services.Framework.Defs
                 yield return $"workerClass {workerClass} does not derive from SettlementServiceWorker.";
             if (category == null) yield return "category is null.";
             if (minimumCost < 0) yield return "minimumCost must be >= 0.";
+            if (maxTechLevel != TechLevel.Undefined && maxTechLevel < requiredTechLevel)
+                yield return "maxTechLevel must be >= requiredTechLevel.";
             if (wealthScale < 0f) yield return "wealthScale must be >= 0.";
             if (duration < 0) yield return "duration must be >= 0.";
             if (eventChancePct < 0f || eventChancePct > 1f) yield return "eventChancePct must be between 0 and 1.";

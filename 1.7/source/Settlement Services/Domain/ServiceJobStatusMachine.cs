@@ -11,7 +11,7 @@ namespace Settlement_Services.Domain
         {
             [ServiceJobStatus.Drafted] = new[] { ServiceJobStatus.Quoted, ServiceJobStatus.Cancelled },
             [ServiceJobStatus.Quoted] = new[] { ServiceJobStatus.Reserved, ServiceJobStatus.Cancelled },
-            [ServiceJobStatus.Reserved] = new[] { ServiceJobStatus.Active, ServiceJobStatus.Cancelled, ServiceJobStatus.Failed },
+            [ServiceJobStatus.Reserved] = new[] { ServiceJobStatus.Active, ServiceJobStatus.AwaitingCollection, ServiceJobStatus.Cancelled, ServiceJobStatus.Failed },
             [ServiceJobStatus.Active] = new[] { ServiceJobStatus.AwaitingCollection, ServiceJobStatus.Completed, ServiceJobStatus.Cancelled, ServiceJobStatus.Failed },
             [ServiceJobStatus.AwaitingCollection] = new[] { ServiceJobStatus.Collected, ServiceJobStatus.Failed },
             [ServiceJobStatus.Completed] = new[] { ServiceJobStatus.Collected },

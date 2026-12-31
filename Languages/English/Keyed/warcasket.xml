@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <SettlementServices.Error.TechLevelTooHigh>This settlement's tech level is too high for this service.</SettlementServices.Error.TechLevelTooHigh>
+  <SettlementServices.Warcasket.Group.Shell>Shell</SettlementServices.Warcasket.Group.Shell>
+  <SettlementServices.Warcasket.Group.Shoulders>Shoulders</SettlementServices.Warcasket.Group.Shoulders>
+  <SettlementServices.Warcasket.Group.Helmet>Helmet</SettlementServices.Warcasket.Group.Helmet>
+  <SettlementServices.Warcasket.MaterialBill>Required materials</SettlementServices.Warcasket.MaterialBill>
+  <SettlementServices.Warcasket.MaterialSplit>{0} ×{1} ({2} from your caravan, {3} from settlement stock)</SettlementServices.Warcasket.MaterialSplit>
+  <SettlementServices.Warcasket.MaterialShortage>Short by {1} × {0}. Bring more or wait for stock to replenish.</SettlementServices.Warcasket.MaterialShortage>
+  <SettlementServices.Warcasket.MaterialCharge>Settlement materials</SettlementServices.Warcasket.MaterialCharge>
+  <SettlementServices.Warcasket.LaborSubtotal>Labor subtotal: {0} silver</SettlementServices.Warcasket.LaborSubtotal>
+  <SettlementServices.Warcasket.Confirm>Entomb {0} in this warcasket?\n\nShell: {1}\nShoulders: {2}\nHelmet: {3}\n\nAll three pieces will be locked in place. The suit prevents most work. Removing it later leaves the wearer in chronic pain and limits social and intellectual work. The settlement will hold {0}'s original clothing for separate collection.</SettlementServices.Warcasket.Confirm>
+  <SettlementServices.Warcasket.ViolenceWarning>{0} is incapable of violence and will still be unable to fight in the suit.</SettlementServices.Warcasket.ViolenceWarning>
+  <SettlementServices.Warcasket.Unavailable>Warcasket entombment is unavailable because the Pirates integration or its apparel catalog could not be loaded.</SettlementServices.Warcasket.Unavailable>
+  <SettlementServices.Warcasket.InvalidTarget>Choose a living adult colonist who is able to undergo fitting.</SettlementServices.Warcasket.InvalidTarget>
+  <SettlementServices.Warcasket.AlreadyWearing>This colonist is already wearing part of a warcasket.</SettlementServices.Warcasket.AlreadyWearing>
+  <SettlementServices.Warcasket.MustVisit>A player caravan must visit this settlement to book warcasket entombment.</SettlementServices.Warcasket.MustVisit>
+  <SettlementServices.Warcasket.MissingParts>Choose an available shell, a pair of shoulders, and a helmet.</SettlementServices.Warcasket.MissingParts>
+  <SettlementServices.Warcasket.InvalidFit>The selected pieces cannot be worn together by this colonist.</SettlementServices.Warcasket.InvalidFit>
+  <SettlementServices.Warcasket.InvalidBill>The selected parts have an unsupported material bill.</SettlementServices.Warcasket.InvalidBill>
+  <SettlementServices.Warcasket.InvalidContribution>The caravan's material contribution does not match this order or exceeds its inventory.</SettlementServices.Warcasket.InvalidContribution>
+  <SettlementServices.Warcasket.MissingStock>There are insufficient materials to fill this warcasket order.</SettlementServices.Warcasket.MissingStock>
+  <SettlementServices.Warcasket.QuoteChanged>The warcasket order has changed. Review the new quote before booking.</SettlementServices.Warcasket.QuoteChanged>
+  <SettlementServices.Warcasket.FittingFailed>The settlement could not complete the warcasket fitting.</SettlementServices.Warcasket.FittingFailed>
+  <SettlementServices.Warcasket.ColorForPart>{0} color</SettlementServices.Warcasket.ColorForPart>
+  <SettlementServices.Warcasket.ResetColors>Reset colors</SettlementServices.Warcasket.ResetColors>
+  <SettlementServices.Warcasket.View.Front>Front</SettlementServices.Warcasket.View.Front>
+  <SettlementServices.Warcasket.View.Side>Side</SettlementServices.Warcasket.View.Side>
+  <SettlementServices.Warcasket.View.Back>Back</SettlementServices.Warcasket.View.Back>
+  <SettlementServices.Warcasket.PreviewUnavailable>The warcasket preview could not be rendered.</SettlementServices.Warcasket.PreviewUnavailable>
+  <SettlementServices.Warcasket.InvalidColor>Choose a valid color for each warcasket part.</SettlementServices.Warcasket.InvalidColor>
+  <SettlementServices.Warcasket.NoCompatibleParts>The settlement has no complete set of parts for this colonist.</SettlementServices.Warcasket.NoCompatibleParts>
+</LanguageData>

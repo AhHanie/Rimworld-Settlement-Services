@@ -6,6 +6,7 @@ using Settlement_Services.Framework.Delivery;
 using Settlement_Services.Framework.Dto;
 using Settlement_Services.Framework.Payment;
 using Settlement_Services.Services.Medical;
+using Settlement_Services.Services.Warcasket;
 
 namespace Settlement_Services.Domain.Records
 {
@@ -60,6 +61,7 @@ namespace Settlement_Services.Domain.Records
 
         public List<ThingDefCountClass> consumedPlayerSuppliedInputs = new List<ThingDefCountClass>();
         public bool playerSuppliedInputsRefunded;
+        internal WarcasketOrder warcasket;
 
         public ServicePaymentKind paymentKind;
         public float paidBarterValue;
@@ -120,6 +122,7 @@ namespace Settlement_Services.Domain.Records
             Scribe_Deep.Look(ref marketPurchasePlan, "marketPurchasePlan");
             Scribe_Collections.Look(ref consumedPlayerSuppliedInputs, "consumedPlayerSuppliedInputs", LookMode.Deep);
             Scribe_Values.Look(ref playerSuppliedInputsRefunded, "playerSuppliedInputsRefunded");
+            Scribe_Deep.Look(ref warcasket, "warcasket");
             Scribe_Values.Look(ref paymentKind, "paymentKind", ServicePaymentKind.Silver);
             Scribe_Values.Look(ref paidBarterValue, "paidBarterValue");
             Scribe_Values.Look(ref providerFactionLoadId, "providerFactionLoadId");

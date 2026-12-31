@@ -12,7 +12,7 @@ namespace Settlement_Services.UI
     internal static class ServicePodDeliveryUi
     {
         internal static bool IsOffered(ServiceRequestSession session, bool producesItems) =>
-            ServicePodDeliveryPlanner.IsTechEligible(session.settlement)
+            session.def.allowPodDelivery && ServicePodDeliveryPlanner.IsTechEligible(session.settlement)
             && (session.def.targetRule != Framework.Defs.ServiceTargetRule.None || producesItems);
 
         internal static void Draw(Listing_Standard listing, ServiceRequestSession session, bool producesItems, Window dialog)

@@ -89,10 +89,14 @@ namespace Settlement_Services.UI
                 yield return thing;
         }
 
-        public static void ApplyTo(ServiceRequestSession session, List<StockInputRow> rows)
+        public static void ApplyTo(ServiceRequestSession session, List<StockInputRow> rows, bool clearStale = false)
         {
-            var rowThingDefs = new HashSet<ThingDef>(rows.Select(r => r.thingDef));
-            session.playerSuppliedInputs.RemoveAll(i => rowThingDefs.Contains(i.thingDef));
+            if (clearStale) session.playerSuppliedInputs.Clear();
+            else
+            {
+                var rowThingDefs = new HashSet<ThingDef>(rows.Select(r => r.thingDef));
+                session.playerSuppliedInputs.RemoveAll(i => rowThingDefs.Contains(i.thingDef));
+            }
             foreach (StockInputRow row in rows.Where(r => r.suppliedAmount > 0))
                 session.playerSuppliedInputs.Add(new ThingDefCountClass(row.thingDef, row.suppliedAmount));
         }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -19,6 +20,13 @@ namespace Settlement_Services.Framework.Validation
                 || CaravanVisitUtility.SettlementVisitedNow(caravan) != settlement)
                 return PermitRequiredKey;
 
+            return GetPartyBlockReason(settlement, caravan.PawnsListForReading);
+        }
+
+        internal static string GetPartyBlockReason(Settlement settlement, IEnumerable<Pawn> party)
+        {
+            if (!IsVanillaEmpireSettlement(settlement)) return null;
+
             RoyalTitlePermitDef permit = DefDatabase<RoyalTitlePermitDef>.GetNamedSilentFail("TradeSettlement");
             if (permit == null)
             {
@@ -26,7 +34,7 @@ namespace Settlement_Services.Framework.Validation
                 return PermitRequiredKey;
             }
 
-            foreach (Pawn pawn in caravan.PawnsListForReading)
+            foreach (Pawn pawn in party)
             {
                 if (pawn != null && !pawn.Destroyed && !pawn.Dead
                     && pawn.royalty?.HasPermit(permit, settlement.Faction) == true)

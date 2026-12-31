@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Verse;
 using Settlement_Services.Framework.Stabling;
 using Settlement_Services.Services.BossSummoning;
+using Settlement_Services.Services.Warcasket;
 
 namespace Settlement_Services.Framework.Dto
 {
@@ -16,6 +17,7 @@ namespace Settlement_Services.Framework.Dto
         public int stableFeedPrepayment;
         internal StableFeedQuote Stabling;
         internal BossHuntQuote BossHunt;
+        internal WarcasketOrder Warcasket;
 
         public int podCount;
         public int podDeliveryCost;

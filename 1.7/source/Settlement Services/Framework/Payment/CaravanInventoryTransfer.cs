@@ -39,11 +39,24 @@ namespace Settlement_Services.Framework.Payment
         {
             if (caravan == null) return;
 
+            foreach (Thing thing in MakeRefundStacks(items))
+                CaravanInventoryUtility.GiveThing(caravan, thing);
+            caravan.RecacheInventory();
+        }
+
+        internal static IEnumerable<Thing> MakeRefundStacks(IEnumerable<ThingDefCountClass> items)
+        {
             foreach (ThingDefCountClass item in items)
             {
-                Thing thing = ThingMaker.MakeThing(item.thingDef);
-                thing.stackCount = item.count;
-                CaravanInventoryUtility.GiveThing(caravan, thing);
+                if (item?.thingDef == null) continue;
+                int remaining = item.count;
+                while (remaining > 0)
+                {
+                    Thing thing = ThingMaker.MakeThing(item.thingDef);
+                    thing.stackCount = Math.Min(remaining, Math.Max(1, item.thingDef.stackLimit));
+                    remaining -= thing.stackCount;
+                    yield return thing;
+                }
             }
         }
     }

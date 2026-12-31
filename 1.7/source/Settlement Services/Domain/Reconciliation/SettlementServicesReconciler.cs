@@ -13,6 +13,7 @@ using Settlement_Services.Framework.Workers;
 using Settlement_Services.Services.Animals;
 using Settlement_Services.Services.Construction;
 using Settlement_Services.Services.Crafting;
+using Settlement_Services.Services.Warcasket;
 
 namespace Settlement_Services.Domain.Reconciliation
 {
@@ -30,7 +31,7 @@ namespace Settlement_Services.Domain.Reconciliation
                 if (ServiceJobStatusMachine.IsTerminal(job.status)) continue;
 
                 SettlementServiceDef def = DefDatabase<SettlementServiceDef>.GetNamedSilentFail(job.serviceDefName);
-                if (def == null)
+                if (def == null && !(job.warcasket != null && job.status == ServiceJobStatus.AwaitingCollection))
                 {
                     FailJob(component, job, "SettlementServices.Error.ServiceNoLongerExists");
                     failedJobs++;
@@ -38,6 +39,13 @@ namespace Settlement_Services.Domain.Reconciliation
                 }
 
                 bool jobShouldBeGuarded = job.status == ServiceJobStatus.Reserved || job.status == ServiceJobStatus.Active;
+                if (jobShouldBeGuarded && def?.Worker is WarcasketEntombmentServiceWorker warcasket
+                    && warcasket.ValidateOrder(new ServiceJobContext(component, job), WorldObjectLookup.ResolveSettlement(job.settlementWorldObjectId), out _) is string warcasketError)
+                {
+                    FailJob(component, job, warcasketError);
+                    failedJobs++;
+                    continue;
+                }
                 if (jobShouldBeGuarded && job.craftingProductionPlan != null && !CraftingProductionPlanValidator.Validate(job.craftingProductionPlan, out string craftingErrorKey))
                 {
                     FailJob(component, job, craftingErrorKey);
@@ -63,7 +71,8 @@ namespace Settlement_Services.Domain.Reconciliation
                     }
                 }
 
-                bool targetShouldExist = job.status == ServiceJobStatus.Active || job.status == ServiceJobStatus.AwaitingCollection;
+                bool targetShouldExist = job.status == ServiceJobStatus.Active || job.status == ServiceJobStatus.AwaitingCollection
+                    || (job.warcasket != null && job.status == ServiceJobStatus.Reserved);
                 if (targetShouldExist && job.targets.Any(t => t != null && !t.IsResolvable))
                 {
                     FailJob(component, job, "SettlementServices.Error.TargetNoLongerExists");

@@ -19,6 +19,7 @@
   </v1.6>
   <v1.7>
     <li>1.7/Base</li>
+    <li IfModActive="OskarPotocki.VFE.Pirates">1.7/Pirates</li>
     <li IfModActive="DankPyon.Medieval.Overhaul">1.7/MedievalOverhaul</li>
     <li IfModActive="SmashPhil.VehicleFramework">1.7/VehicleFramework</li>
     <li IfModActive="OskarPotocki.VanillaVehiclesExpanded">1.7/VanillaVehiclesExpanded</li>

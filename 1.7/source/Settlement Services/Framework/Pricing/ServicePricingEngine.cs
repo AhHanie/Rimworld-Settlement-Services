@@ -72,8 +72,11 @@ namespace Settlement_Services.Framework.Pricing
 
             var compatibilityContext = new CompatibilityQuoteContext(def, request, lineItems, Mathf.RoundToInt(preMarketTotal));
             SettlementServicesCompatibilityRegistry.ModifyQuote(compatibilityContext);
+            int serviceCost = def.Worker.EnforceMinimumAfterCompatibility
+                ? Mathf.Max(def.minimumCost, compatibilityContext.totalCost)
+                : compatibilityContext.totalCost;
 
-            int passThroughTotal = 0;
+            long passThroughTotal = 0;
             if (!passThroughLineItems.NullOrEmpty())
             {
                 foreach (ServiceLineItem passThrough in passThroughLineItems)
@@ -83,10 +86,13 @@ namespace Settlement_Services.Framework.Pricing
                 }
             }
 
+            long total = serviceCost + passThroughTotal;
+            if (total > int.MaxValue) return SettlementServiceQuote.Invalid("SettlementServices.Stabling.PriceTooHigh");
+
             return new SettlementServiceQuote
             {
                 lineItems = lineItems,
-                totalCost = Mathf.Max(0, compatibilityContext.totalCost + passThroughTotal),
+                totalCost = (int)System.Math.Max(0, total),
                 selectedTierKey = request.selectedTierKey,
                 expectedDurationTicks = EffectiveDuration(def, request, settlement, tier),
             };

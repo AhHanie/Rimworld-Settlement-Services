@@ -24,7 +24,12 @@ namespace Settlement_Services.Framework
             foreach (ServiceJobRecord job in new List<ServiceJobRecord>(domain.ActiveJobs))
             {
                 SettlementServiceDef def = DefDatabase<SettlementServiceDef>.GetNamedSilentFail(job.serviceDefName);
-                if (def == null) continue;
+                if (def == null)
+                {
+                    if (job.warcasket != null)
+                        SettlementServiceOrchestrator.FailJob(domain, job.jobId, "SettlementServices.Error.ServiceNoLongerExists");
+                    continue;
+                }
 
                 var ctx = new ServiceJobContext(domain, job);
 

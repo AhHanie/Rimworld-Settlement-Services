@@ -408,6 +408,16 @@ namespace Settlement_Services.Domain
             return false;
         }
 
+        internal bool TryUnbankJobResult(int jobId, Thing thing)
+        {
+            ServiceJobRecord job = GetJob(jobId);
+            if (job == null || job.status != ServiceJobStatus.Active) return false;
+            int index = job.results.FindIndex(result => result.liveThing == thing);
+            if (index < 0 || !itemCustody.Remove(thing)) return false;
+            job.results.RemoveAt(index);
+            return true;
+        }
+
         public void MarkPendingExecution(int jobId)
         {
             ServiceJobRecord job = GetJob(jobId);
@@ -424,15 +434,16 @@ namespace Settlement_Services.Domain
 
         private bool AddJobResult(ServiceJobRecord job, Thing thing)
         {
-            if (!TryTakeItemCustody(thing)) return false;
-            job.results.Add(new TargetSnapshot
+            var snapshot = new TargetSnapshot
             {
                 kind = TargetKind.Item,
                 liveThing = thing,
                 snapshotLabel = thing.LabelCap,
                 snapshotDefName = thing.def?.defName,
                 snapshotQuality = thing.TryGetQuality(out QualityCategory q) ? q : (QualityCategory?)null,
-            });
+            };
+            if (!TryTakeItemCustody(thing)) return false;
+            job.results.Add(snapshot);
             return true;
         }
 
@@ -1144,6 +1155,27 @@ namespace Settlement_Services.Domain
             }
 
             record.reservations.Remove(reservation);
+        }
+
+        internal bool TryConsumeReservedStockBatch(int jobId, IReadOnlyList<ReservationRecord> reservations)
+        {
+            if (reservations.Count == 0) return true;
+            ServiceJobRecord job = GetJob(jobId);
+            if (job == null || !settlementsByWorldObjectId.TryGetValue(job.settlementWorldObjectId, out SettlementRecord record)) return false;
+
+            foreach (ReservationRecord reservation in reservations)
+            {
+                if (reservation.jobId != jobId || reservation.stableFeed || !record.reservations.Contains(reservation)) return false;
+                string key = reservation.stockThingDefName;
+                int available = reservation.usesDynamicStock
+                    ? DynamicStockEngine.FindEntry(record, key)?.currentAmount ?? 0
+                    : record.stock.Find(stock => stock.stockThingDefName == key)?.currentAmount ?? 0;
+                int totalReserved = reservation.usesDynamicStock ? TotalDynamicReserved(job.settlementWorldObjectId, key) : TotalReserved(job.settlementWorldObjectId, key);
+                if (available < totalReserved) return false;
+            }
+
+            foreach (ReservationRecord reservation in reservations) ConsumeReservedStock(jobId, reservation.stockThingDefName);
+            return true;
         }
 
         public IReadOnlyList<HiringCandidateRecord> GetOrRefreshHiringCandidates(Settlement settlement, Func<int, HiringCandidateRecord> generator)

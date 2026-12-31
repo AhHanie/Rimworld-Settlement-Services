@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 using Settlement_Services.Framework.Defs;
@@ -35,7 +36,12 @@ namespace Settlement_Services.Framework.Workers
 
         public virtual void PrepareQuote(SettlementServiceRequest request, SettlementServiceQuote quote) { }
 
+        internal virtual void PrepareBatchQuote(SettlementServiceRequest request, SettlementServiceQuote quote,
+            IReadOnlyList<SettlementServiceQuote> unitQuotes) => PrepareQuote(request, quote);
+
         public virtual string QuoteChangeError(SettlementServiceQuote displayed, SettlementServiceQuote fresh) => null;
+
+        public virtual string ValidateBeforeCustody(ServiceJobContext ctx, Caravan caravan) => null;
 
         public abstract ServiceStartResult Start(ServiceJobContext ctx);
 
@@ -76,6 +82,8 @@ namespace Settlement_Services.Framework.Workers
 
         public virtual bool PercentageModifiersIncludeWorkerCharges => false;
 
+        public virtual bool EnforceMinimumAfterCompatibility => false;
+
         public virtual float EventChanceMultiplierFor(ServiceJobContext ctx) => 1f;
 
         public virtual bool UsesPerTargetOptionSelections => false;
@@ -94,6 +102,8 @@ namespace Settlement_Services.Framework.Workers
             Enumerable.Empty<ServiceLineItem>();
 
         public virtual bool RequiresTargetCustody => true;
+
+        public virtual bool HoldsStockUntilCompletion => false;
 
         public virtual bool PodManifestIsTargetsOnly => false;
 

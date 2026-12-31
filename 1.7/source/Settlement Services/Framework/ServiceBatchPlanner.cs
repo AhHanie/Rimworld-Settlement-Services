@@ -143,6 +143,7 @@ namespace Settlement_Services.Framework
                 var lineItems = new List<ServiceLineItem>(def.Worker.BuildQuoteLineItems(unit, batchContext));
                 var passThroughLineItems = new List<ServiceLineItem>(def.Worker.BuildPassThroughLineItems(unit, batchContext));
                 SettlementServiceQuote unitQuote = ServicePricingEngine.Finalize(def, unit, lineItems, passThroughLineItems);
+                if (!unitQuote.IsValid) { errorKey = unitQuote.validationErrors[0]; return false; }
                 unitQuotes.Add(unitQuote);
                 unitQuoteDtos.Add(new ServiceUnitQuote
                 {
@@ -218,7 +219,7 @@ namespace Settlement_Services.Framework
             }
 
             if (includeInputPlan) inputPlan = new ServiceInputPlan { stockConsumed = stockConsumed, playerSuppliedConsumed = playerSuppliedConsumed, specialStockReservations = specialStockReservations };
-            def.Worker.PrepareQuote(request, quote);
+            def.Worker.PrepareBatchQuote(request, quote, unitQuotes);
             workerData = acceptedWorkerData;
             errorKey = null;
             return true;

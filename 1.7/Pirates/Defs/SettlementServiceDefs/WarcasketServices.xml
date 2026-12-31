@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <Settlement_Services.Framework.Defs.SettlementServiceDef>
+    <defName>SettlementService_WarcasketEntombment</defName>
+    <category>SettlementService_Technical</category>
+    <label>warcasket entombment</label>
+    <description>Have a colonist fitted with a warcasket. Choose a shell, shoulders, and helmet from the settlement's catalog. Bring your own materials or buy them from the settlement.</description>
+    <workerClass>Settlement_Services.Services.Warcasket.WarcasketEntombmentServiceWorker</workerClass>
+    <requiredTechLevel>Spacer</requiredTechLevel>
+    <maxTechLevel>Spacer</maxTechLevel>
+    <minimumCost>1000</minimumCost>
+    <wealthScale>0.01</wealthScale>
+    <difficultyScaling>true</difficultyScaling>
+    <duration>30000</duration>
+    <eventChancePct>0</eventChancePct>
+    <targetRule>Pawn</targetRule>
+    <batchMode>None</batchMode>
+    <allowPodDelivery>false</allowPodDelivery>
+    <iconTexPath>SettlementServices/UI/Icons/warcasket</iconTexPath>
+  </Settlement_Services.Framework.Defs.SettlementServiceDef>
+</Defs>

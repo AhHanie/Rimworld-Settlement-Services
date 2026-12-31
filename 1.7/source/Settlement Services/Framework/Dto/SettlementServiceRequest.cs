@@ -6,6 +6,7 @@ using UnityEngine;
 using Verse;
 using Settlement_Services.Domain;
 using Settlement_Services.Framework.Delivery;
+using Settlement_Services.Services.Warcasket;
 
 namespace Settlement_Services.Framework.Dto
 {
@@ -21,6 +22,7 @@ namespace Settlement_Services.Framework.Dto
         public string selectedTierKey;
 
         public List<string> selectedOptionKeys = new List<string>();
+        internal WarcasketColors? warcasketColors;
 
         public List<ServiceTargetOptionSelection> targetOptionSelections = new List<ServiceTargetOptionSelection>();
 
@@ -67,6 +69,7 @@ namespace Settlement_Services.Framework.Dto
             playerSuppliedInputs = playerSuppliedInputs,
             selectedTierKey = selectedTierKey,
             selectedOptionKeys = selectedOptionKeys,
+            warcasketColors = warcasketColors,
             craftingCommissionLines = CloneLines(craftingCommissionLines),
             craftingCrafterCount = craftingCrafterCount,
             buildingCommissionLines = CloneLines(buildingCommissionLines),
@@ -84,6 +87,7 @@ namespace Settlement_Services.Framework.Dto
             playerSuppliedInputs = playerSuppliedInputs,
             selectedTierKey = selectedTierKey,
             selectedOptionKeys = new List<string>(OptionKeysForTarget(targetIndex)),
+            warcasketColors = warcasketColors,
             craftingCommissionLines = CloneLines(craftingCommissionLines),
             craftingCrafterCount = craftingCrafterCount,
             buildingCommissionLines = CloneLines(buildingCommissionLines),
@@ -101,6 +105,7 @@ namespace Settlement_Services.Framework.Dto
             playerSuppliedInputs = playerSuppliedInputs,
             selectedTierKey = selectedTierKey,
             selectedOptionKeys = selectedOptionKeys,
+            warcasketColors = warcasketColors,
             craftingCommissionLines = CloneLines(craftingCommissionLines),
             craftingCrafterCount = craftingCrafterCount,
             buildingCommissionLines = CloneLines(buildingCommissionLines),
@@ -119,6 +124,7 @@ namespace Settlement_Services.Framework.Dto
             playerSuppliedInputs = new List<ThingDefCountClass>(playerSuppliedInputs),
             selectedTierKey = selectedTierKey,
             selectedOptionKeys = new List<string>(selectedOptionKeys),
+            warcasketColors = warcasketColors,
             targetOptionSelections = targetOptionSelections?.Select(s => s.Clone()).ToList() ?? new List<ServiceTargetOptionSelection>(),
             craftingCommissionLines = CloneLines(craftingCommissionLines),
             craftingCrafterCount = craftingCrafterCount,
