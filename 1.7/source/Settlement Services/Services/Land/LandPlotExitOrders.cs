@@ -116,6 +116,7 @@ namespace Settlement_Services.Services.Land
         }
     }
 
+    [StaticConstructorOnStartup]
     public sealed class LandPlotExitOverlay(Map map) : MapComponent(map)
     {
         private static Material material;

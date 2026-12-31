@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Patch>
+
+  <Operation Class="PatchOperationConditional">
+    <xpath>Defs/ThingDef[defName="VacskinGland"]</xpath>
+    <match Class="PatchOperationAdd">
+      <xpath>Defs/Settlement_Services.Framework.Defs.SettlementStockCategoryDef[defName="SettlementStock_ProstheticsAndBionics"]/stockItems</xpath>
+      <value>
+        <li>
+          <thingDefName>VacskinGland</thingDefName>
+          <capacity>2</capacity>
+          <refreshAmount>1</refreshAmount>
+          <refreshIntervalTicks>300000</refreshIntervalTicks>
+          <minFactionTechLevel>Spacer</minFactionTechLevel>
+        </li>
+      </value>
+    </match>
+  </Operation>
+
+</Patch>
